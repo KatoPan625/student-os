@@ -5,11 +5,13 @@ Gom môn học, deadline và lịch học của một sinh viên vào một ch�
 [![Next.js 16 + TypeScript](https://img.shields.io/badge/Next.js_16-TypeScript-3178c6?style=flat)](package.json)
 [![CI](https://github.com/KatoPan625/student-os/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/KatoPan625/student-os/actions/workflows/ci.yml)
 [![Website](https://img.shields.io/website?url=https%3A%2F%2Fpanstudentos.vercel.app%2Flogin&style=flat&label=website)](https://panstudentos.vercel.app)
-![License: TODO](https://img.shields.io/badge/license-TODO-lightgrey?style=flat)
+[![License: MIT](https://img.shields.io/badge/license-MIT-lightgrey?style=flat)](LICENSE)
 
 [Mở Student OS](https://panstudentos.vercel.app) · [Kết quả kiểm tra](docs/VERIFICATION.md)
 
-`[TODO: thêm ảnh chụp hoặc GIF 10 giây tại docs/demo.gif, dùng tài khoản thử]`
+![Trang Tổng quan của Student OS: bài nên làm tiếp, đồng hồ tập trung, lịch học hôm nay và hạn nộp trong 7 ngày](docs/demo.png)
+
+Ảnh chụp giao diện với dữ liệu mẫu.
 
 ## Kiến trúc
 
@@ -232,6 +234,6 @@ Giới hạn đã biết:
 - `/calendar.ics` là file tải một lần, chưa phải lịch đăng ký tự cập nhật.
 - Chưa có Content-Security-Policy; [`next.config.ts`](next.config.ts) mới có các header bảo mật cơ bản.
 
-Chưa làm: ghi chú, nhắc deadline qua email hoặc Zalo, xóa cả chuỗi lịch lặp, quản lý nhóm. `[TODO: chọn mốc tiếp theo]`
+Chưa làm: ghi chú, nhắc deadline qua email hoặc Zalo, xóa cả chuỗi lịch lặp, quản lý nhóm.
 
-Giấy phép: `[TODO: chọn giấy phép và thêm file LICENSE]`. Khi chưa có giấy phép, mã nguồn được giữ mọi quyền theo mặc định.
+Giấy phép: [MIT](LICENSE).
