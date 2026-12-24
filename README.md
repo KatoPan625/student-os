@@ -1,57 +1,211 @@
 # Student OS
 
-Dashboard học tập cá nhân bằng Next.js App Router, TypeScript và Supabase. Giao diện tiếng Việt, thời gian Asia/Ho_Chi_Minh (UTC+7).
-Website:https://panstudentos.vercel.app
+Gom môn học, deadline và lịch học của một sinh viên vào một chỗ, và thêm lịch bằng một câu tiếng Việt thay vì điền biểu mẫu.
+
+[![Next.js 16 + TypeScript](https://img.shields.io/badge/Next.js_16-TypeScript-3178c6?style=flat)](package.json)
+[![CI](https://github.com/KatoPan625/student-os/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/KatoPan625/student-os/actions/workflows/ci.yml)
+[![Website](https://img.shields.io/website?url=https%3A%2F%2Fpanstudentos.vercel.app%2Flogin&style=flat&label=website)](https://panstudentos.vercel.app)
+![License: TODO](https://img.shields.io/badge/license-TODO-lightgrey?style=flat)
+
+[Mở Student OS](https://panstudentos.vercel.app) · [Kết quả kiểm tra](docs/VERIFICATION.md)
+
+`[TODO: thêm ảnh chụp hoặc GIF 10 giây tại docs/demo.gif, dùng tài khoản thử]`
+
+## Kiến trúc
+
+Một ứng dụng Next.js duy nhất: trang được render phía server, ghi dữ liệu qua Server Action. Trình duyệt không gọi thẳng database hay Gemini. Postgres tự kiểm tra quyền sở hữu từng dòng.
+
+```mermaid
+flowchart TB
+  browser["Trình duyệt<br/>dashboard, Kanban, lịch, chat"]
+
+  subgraph next["Next.js trên Vercel"]
+    proxy["proxy.ts<br/>làm mới phiên"]
+    pages["Trang và calendar.ics<br/>đọc dữ liệu"]
+    actions["Server Actions<br/>kiểm tra và ghi"]
+    assistant["Trợ lý<br/>hạn mức, kiểm tra câu trả lời"]
+  end
+
+  subgraph supabase["Supabase"]
+    auth["Auth<br/>email, mật khẩu, PKCE"]
+    db[("Postgres<br/>RLS theo user_id")]
+  end
+
+  gemini["Gemini API<br/>JSON theo schema"]
+
+  browser --> proxy
+  proxy --> pages
+  proxy --> actions
+  proxy -. "cookie phiên" .-> auth
+  pages --> db
+  actions --> db
+  actions -- "chat, ảnh TKB" --> assistant
+  assistant --> gemini
+  assistant -- "hạn mức, bản ghi mới" --> db
+```
+
+1. [`proxy.ts`](src/proxy.ts) làm mới phiên Supabase ở mỗi request. Mọi trang và Server Action sau đăng nhập gọi lại [`requireUser`](src/lib/auth.ts).
+2. [`getStudentData`](src/lib/data.ts) đọc song song môn học, bài tập, buổi học và phiên tập trung, theo từng trang 1.000 dòng.
+3. Biểu mẫu đi qua [`parseStudentForm`](src/lib/validation.ts) rồi ghi vào Postgres. RLS và khóa ngoại ghép kiểm tra lại quyền sở hữu.
+4. Với trợ lý, server trừ hạn mức, gửi câu hỏi kèm danh sách môn và lịch 14 ngày tới cho Gemini, rồi kiểm tra JSON trả về trước khi ghi.
+5. Mã yêu cầu do trình duyệt tạo được dùng làm khóa chính, nên bấm "Thử lại" không tạo bản trùng.
+
+## Quyết định kỹ thuật và đánh đổi
+
+| Quyết định | Lựa chọn | Lý do và đánh đổi |
+|---|---|---|
+| Phân quyền | RLS trên từng bảng, khóa ngoại ghép `(subject_id, user_id)` | Một lỗi trong code ứng dụng không làm lộ dữ liệu người khác, và không gắn được bài tập vào môn của người khác. Đổi lại, mỗi bảng mới phải có policy riêng. |
+| Chống tạo trùng | UUID của yêu cầu là khóa chính; chuỗi buổi học dùng UUID suy ra từ mã yêu cầu | Gửi lại sau khi mất kết nối vẫn an toàn khi chạy nhiều instance. Môn mới và lịch của nó là hai lần ghi, nên lỗi giữa chừng có thể để lại môn chưa có lịch. |
+| Hạn mức Gemini | Bộ đếm trong Postgres, hàm `take_assistant_quota`, 10 lần mỗi phút mỗi tài khoản | Đúng cả khi chạy serverless và người dùng không tự đặt lại được. Không kiểm tra được hạn mức thì từ chối gọi. |
+| Đầu ra của AI | JSON theo schema, sau đó server kiểm tra lại; chỉ được thêm, không sửa hay xóa | Gemini hiểu sai cũng không phá dữ liệu cũ. Sửa và xóa phải làm bằng biểu mẫu. |
+| Lịch lặp | Tạo sẵn từng buổi, tối đa 26 tuần | Truy vấn và sửa từng buổi đơn giản. Chưa xóa được cả chuỗi một lần. |
+
+## Công nghệ và cấu trúc
+
+| Lớp | Công nghệ và vai trò |
+|---|---|
+| Ứng dụng | Next.js 16 App Router, React 19, TypeScript 6 |
+| Dữ liệu | Supabase Postgres, 4 migration SQL |
+| Đăng nhập | Supabase Auth qua `@supabase/ssr`, phiên trong cookie |
+| AI | Gemini REST API gọi từ server, không dùng SDK |
+| Kiểm tra | `node --test`, ESLint, `tsc`, GitHub Actions |
+| Triển khai | Vercel |
+
+```text
+.
+├── src/
+│   ├── app/
+│   │   ├── (student)/        Trang sau đăng nhập và Server Actions
+│   │   ├── auth/callback/    Đổi mã xác nhận email lấy phiên
+│   │   ├── calendar.ics/     Tải lịch
+│   │   ├── login/            Đăng nhập, đăng ký, quên mật khẩu
+│   │   └── reset-password/   Đặt mật khẩu mới
+│   ├── components/student/   Dashboard, Kanban, lịch, trợ lý
+│   ├── lib/                  Nghiệp vụ, kiểm tra dữ liệu, Supabase, Gemini
+│   └── proxy.ts              Làm mới phiên ở mỗi request
+├── supabase/
+│   ├── migrations/           Bảng, RLS, hàm hạn mức
+│   └── tests/                Kiểm tra RLS bằng SQL
+├── tests/                    Unit test và fixture giao diện
+├── scripts/                  Kiểm tra RLS bằng tài khoản thật, chạy fixture
+└── next.config.ts            Header bảo mật
+```
+
 ## Chạy trên máy
 
-Yêu cầu Node.js 24 trở lên và npm. Dùng npm nhất quán với package-lock.json.
+Cần Node.js 24 trở lên, npm và một project Supabase.
 
 ```powershell
+git clone https://github.com/KatoPan625/student-os.git
+cd student-os
 npm ci
 if (-not (Test-Path .env.local)) { Copy-Item .env.example .env.local }
+```
+
+Điền `.env.local`, chạy migration theo mục **Cấu hình Supabase** bên dưới, rồi:
+
+```powershell
 npm run dev
 ```
 
-Chỉ sao chép mẫu env khi chưa có `.env.local`; không ghi đè cấu hình đã có.
+Mở http://127.0.0.1:3000. Khi chưa cấu hình Supabase, trang đăng nhập vẫn mở được nhưng khóa nút gửi.
 
-Mở http://127.0.0.1:3000. Khi chưa cấu hình Supabase, trang đăng nhập sẽ hướng dẫn thiết lập và khóa submit; không có tài khoản hoặc dữ liệu giả.
+<details>
+<summary>Biến môi trường</summary>
 
-## Cấu hình Supabase
+| Biến | Bắt buộc | Mặc định | Mô tả |
+|---|---|---|---|
+| `NEXT_PUBLIC_SUPABASE_URL` | Có | trống | URL của project Supabase |
+| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Có | trống | Publishable key. Không dùng secret key hay service-role key |
+| `NEXT_PUBLIC_SITE_URL` | Khi deploy | `http://127.0.0.1:3000` | Origin của trang, dùng cho link trong email |
+| `GEMINI_API_KEY` | Không | trống | Chỉ dùng phía server. Thiếu thì trợ lý và nhập ảnh báo chưa cấu hình |
+| `GEMINI_MODEL` | Không | `gemini-3.5-flash-lite` | Model phải hỗ trợ đầu ra JSON theo schema |
+| `SUPABASE_TEST_URL`, `SUPABASE_TEST_PUBLISHABLE_KEY` | Không | trống | Project thử cho `npm run test:rls` |
+| `TEST_USER_A_EMAIL`, `TEST_USER_A_PASSWORD`, `TEST_USER_B_EMAIL`, `TEST_USER_B_PASSWORD` | Không | trống | Hai tài khoản thử đã xác nhận email |
 
-Workspace hiện tại đã kết nối project [Student OS trong KatoPan](https://supabase.com/dashboard/project/awhsljpbmuzvpwlyptjp), vùng Singapore. Migration đã áp dụng, `.env.local` đã có URL/publishable key và được Git ignore; Site URL cùng hai callback bên dưới đã lưu. Không chạy lại migration hoặc sao chép đè env trong workspace này. Các bước sau dành cho máy/project mới.
+Khởi động lại server sau khi sửa. Biến `NEXT_PUBLIC_*` được nhúng lúc build, nên đổi trên Vercel thì phải deploy lại.
 
-1. Tạo một Supabase project riêng cho Student OS. Trong SQL Editor, chạy nguyên file `supabase/migrations/202610220001_student_os.sql` một lần. File tạo ba bảng mới; không chạy chồng lên database đã có các bảng cùng tên.
-2. Trong Project Settings / API, lấy project URL và **publishable key**; điền `NEXT_PUBLIC_SUPABASE_URL` và `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` trong `.env.local`. Không dùng service-role hoặc secret key. Không gửi mật khẩu hay key bí mật qua chat/Git.
-3. Đặt `NEXT_PUBLIC_SITE_URL=http://127.0.0.1:3000` cho máy local. Khi deploy sau này, đổi thành origin HTTPS thực tế.
-4. Trong Authentication / URL Configuration, đặt Site URL giống biến trên và thêm redirect URL `http://127.0.0.1:3000/auth/callback` cùng `http://127.0.0.1:3000/auth/callback?next=/reset-password`. Dùng đúng host/port khi truy cập để cookie PKCE khớp; tránh đổi giữa localhost và 127.0.0.1 khi xác nhận email.
-5. Bật email/password provider và cấu hình xác nhận email phù hợp. Email Confirm signup / Reset password phải giữ link xác nhận mặc định `{{ .ConfirmationURL }}` để Supabase trả authorization code về callback. Liên kết PKCE cần mở cùng trình duyệt đã yêu cầu email. SMTP và giới hạn gửi thư phụ thuộc cấu hình Supabase của bạn.
-6. Khởi động lại server sau khi sửa biến môi trường. Đăng ký, xác nhận email nếu được yêu cầu rồi đăng nhập.
+</details>
 
-Đăng nhập → tạo môn → tạo bài tập/deadline → chuyển To do/Doing/Done. Trang lịch hiển thị buổi học và deadline; buổi học tạo riêng theo từng ngày. Xóa môn chỉ được phép khi môn không còn bài tập/buổi học. Dashboard tính tiến độ từ trạng thái task; bài Done không bị tính quá hạn.
+<details>
+<summary>Cấu hình Supabase (làm một lần)</summary>
 
-## Chatbot Gemini
+1. Tạo project Supabase riêng. Trong SQL Editor, chạy từng file trong [`supabase/migrations/`](supabase/migrations) theo thứ tự tên file, mỗi file một lần.
+2. Lấy URL và publishable key trong **Project Settings → API**, điền vào `.env.local`.
+3. **Authentication → URL Configuration**: đặt Site URL là `http://127.0.0.1:3000`, thêm hai redirect URL:
+   - `http://127.0.0.1:3000/auth/callback`
+   - `http://127.0.0.1:3000/auth/callback?next=/reset-password`
+4. Bật đăng nhập bằng email và mật khẩu. Giữ link mặc định `{{ .ConfirmationURL }}` trong email xác nhận và email đặt lại mật khẩu.
 
-Trong [Google AI Studio](https://aistudio.google.com/apikey), tạo API key riêng cho Student OS và tự điền `GEMINI_API_KEY` trong `.env.local`. Không gửi key qua chat hoặc đưa vào Git. `GEMINI_MODEL=gemini-3.5-flash-lite` là mặc định theo [tài liệu model chính thức](https://ai.google.dev/gemini-api/docs/models/gemini-3.5-flash-lite); có thể đổi thành model hỗ trợ JSON structured output mà tài khoản của bạn được sử dụng. Giữ temperature mặc định theo hướng dẫn Gemini 3 để tránh phản hồi lặp. Key này chỉ dùng phía server, không đặt tiền tố NEXT_PUBLIC_.
+Dùng đúng `127.0.0.1`, không đổi qua `localhost`, và mở link xác nhận trong cùng trình duyệt đã đăng ký. Nếu không, cookie PKCE sẽ không khớp.
 
-Khởi động lại server sau khi điền key. Với bản production local: dừng server, chạy `npm run build` rồi `npm start`. Với `npm run dev`, dừng/chạy lại lệnh dev.
+</details>
 
-Mở “Trợ lý học tập” sau đăng nhập, nhập ví dụ “Thêm deadline bài tập Toán ngày 24/10/2026 lúc 23h” hoặc “Thêm buổi học Toán ngày mai từ 8h đến 10h ở B203”. Có thể nói lịch lặp: “Thêm lịch học Tiếng Anh thứ 4, 6 hàng tuần từ 6h45 đến 8h15” tạo buổi học mỗi tuần (mặc định 15 tuần nếu không nói ngày kết thúc, tối đa 26 tuần). Môn chưa có sẽ được tự tạo với tên bạn nói; môn trùng tên/mã có sẵn được dùng lại. Mỗi lượt thêm một deadline, một buổi học hoặc một lịch lặp; thiếu ngày, giờ bắt đầu/kết thúc hoặc thứ học sẽ hỏi lại, không tự đoán. Kết quả ghi thành công mới cập nhật lịch/Kanban/dashboard. Khi lỗi chưa xác nhận lưu, dùng nút Thử lại cùng yêu cầu để kiểm tra, tránh tự tạo thêm bản khác.
+<details>
+<summary>Triển khai lên Vercel</summary>
 
-Nội dung hội thoại ngắn, id/tên/mã môn và **lịch 14 ngày tới** được gửi tới Google Gemini để xử lý. Lịch gồm tối đa 40 mục: deadline chưa xong đã quá hạn, deadline và buổi học trong 14 ngày (tên bài, môn, giờ, trạng thái, phòng); không gửi mô tả bài tập, id bản ghi, email hay token. Nhờ vậy có thể hỏi “Tuần này có gì?”, “Môn nào sắp trễ hạn?”; câu trả lời chỉ dựa trên danh sách đó. Chat chỉ giữ trong bộ nhớ tab. Gemini có thể hiểu sai ngày/giờ: kiểm tra thông tin đã tạo và sửa bằng biểu mẫu nếu cần. Không hỗ trợ sửa/xóa bằng chat.
+1. Chạy đủ migration trên project Supabase dùng cho bản production.
+2. Tạo project Vercel nối với repo, framework Next.js, Node 24.
+3. Thêm các biến môi trường ở trên. Đặt `GEMINI_API_KEY` kiểu Sensitive, và `NEXT_PUBLIC_SITE_URL` là origin HTTPS, không có `/` cuối.
+4. Trong Supabase, đặt Site URL và hai redirect URL theo tên miền production.
 
-Giới hạn bản local: 2.000 ký tự/tin, 8 lượt ngữ cảnh, 10 yêu cầu/phút/tài khoản và timeout Gemini 20 giây. Hạn mức 10 yêu cầu/phút dùng chung cho chatbot và nhập TKB, lưu trong Postgres (`take_assistant_quota`, migration `202611160003_assistant_quota.sql`) nên đúng cả khi chạy nhiều instance; không kiểm tra được hạn mức thì từ chối gọi Gemini. Chống tạo trùng dựa trên mã yêu cầu trong database; cache trong process chỉ giúp thử lại không gọi Gemini lần nữa. Hạn mức/chi phí Gemini phụ thuộc project/key của bạn; không tự bật billing hay tạo tài nguyên trả phí.
+</details>
 
-## Deploy lên Vercel
+## Giao diện lập trình và lệnh
 
-1. Chạy theo thứ tự ba migration `202611160001…`, `…0002…`, `…0003…` trên project Supabase (đã chạy trên project hiện tại).
-2. Tạo project Vercel nối với repo GitHub; framework Next.js, Node 24. Production build từ nhánh `main`.
-3. Biến môi trường (Production và Preview): `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `NEXT_PUBLIC_SITE_URL` (origin HTTPS của bản production, không có dấu `/` cuối), `GEMINI_MODEL` (tùy chọn). `GEMINI_API_KEY` tự nhập trong Vercel Dashboard, kiểu Sensitive, không đưa qua chat/Git.
-4. Supabase → Authentication → URL Configuration: Site URL = origin production; thêm redirect `https://<domain>/auth/callback` và `https://<domain>/auth/callback?next=/reset-password`. Giữ các URL local nếu còn chạy trên máy.
-5. Đổi biến `NEXT_PUBLIC_*` thì phải deploy lại (giá trị được nhúng lúc build).
+Ứng dụng không có REST API công khai. Các điểm vào chính là đường dẫn, Server Action và lệnh npm.
 
-`next.config.ts` thêm header bảo mật cơ bản (nosniff, chặn nhúng iframe, Referrer-Policy, Permissions-Policy); chưa có CSP. CI GitHub Actions chạy test, lint, typecheck và build cho mỗi PR và khi push lên `main`.
+| Điểm vào | Mục đích | Tham số chính |
+|---|---|---|
+| `GET /dashboard`, `/subjects`, `/tasks`, `/calendar` | Bốn màn hình sau đăng nhập | |
+| [`GET /calendar.ics`](src/app/calendar.ics/route.ts) | Tải buổi học và deadline chưa xong | cookie phiên |
+| [`GET /auth/callback`](src/app/auth/callback/route.ts) | Xác nhận email, đặt lại mật khẩu | `code`, `next` |
+| [`mutateStudentData`](<src/app/(student)/actions.ts>) | Thêm, sửa, xóa môn, bài tập, buổi học | `entity`, `intent`, `id`, `repeat_until` |
+| [`logFocusSession`](<src/app/(student)/actions.ts>) | Ghi một phiên Pomodoro | `subject_id`, `started_at`, `minutes` |
+| [`sendAssistantMessage`](<src/app/(student)/assistant-actions.ts>) | Hỏi lịch hoặc thêm lịch bằng câu chữ | `requestId`, `messages` |
+| [`readTimetableImage`, `saveTimetable`](<src/app/(student)/assistant-actions.ts>) | Đọc ảnh thời khóa biểu, lưu sau khi người dùng duyệt | `mimeType`, `data`; `from`, `to`, `rows` |
+| `npm run dev`, `npm run build`, `npm start` | Chạy bản phát triển, build, chạy bản build | |
 
-## Kiểm tra
+<details>
+<summary>Ví dụ: thêm lịch lặp bằng trợ lý</summary>
+
+Người dùng nhập:
+
+```text
+Thêm lịch học Tiếng Anh thứ 4, 6 hàng tuần từ 6h45 đến 8h15
+```
+
+Gemini trả JSON theo schema, rút gọn các trường trống:
+
+```json
+{
+  "type": "class_series",
+  "subject_id": null,
+  "subject_name": "Tiếng Anh",
+  "weekdays": [3, 5],
+  "start_time": "06:45",
+  "end_time": "08:15",
+  "first_date": "2026-11-16",
+  "until_date": ""
+}
+```
+
+Server tạo môn nếu chưa có, trải lịch ra 15 tuần khi không có ngày kết thúc, và ghi tất cả buổi trong một lệnh. Thiếu ngày hoặc giờ thì trợ lý hỏi lại, không tự đoán.
+
+</details>
+
+<details>
+<summary>Dữ liệu gửi tới Gemini</summary>
+
+- **Chat:** tối đa 8 tin nhắn gần nhất, mỗi tin 2.000 ký tự; id, tên và mã môn; tối đa 40 mục lịch gồm bài quá hạn và 14 ngày tới.
+- **Nhập thời khóa biểu:** ảnh đã thu nhỏ trong trình duyệt và danh sách môn. Ứng dụng không lưu ảnh.
+- **Không gửi:** mô tả bài tập, id của bài tập và buổi học, email, token.
+
+Hội thoại chỉ nằm trong bộ nhớ của tab.
+
+</details>
+
+## Kiểm tra, giới hạn và giấy phép
 
 ```powershell
 npm test
@@ -60,47 +214,24 @@ npm run typecheck
 npm run build
 ```
 
-Test unit kiểm tra validation, callback redirect, chuyển UTC+7, lịch tháng và số liệu dashboard. Build thành công không chứng minh dịch vụ email hoặc RLS trên project của bạn hoạt động.
+CI chạy bốn lệnh này cho mỗi pull request và mỗi lần push lên `main`.
 
-Kiểm tra UI độc lập khi chưa có Supabase:
+<details>
+<summary>Kiểm tra RLS và giao diện</summary>
 
-```powershell
-npm run test:ui:serve
-```
+- `npm run test:rls`: đăng nhập hai tài khoản thử và kiểm tra quyền sở hữu qua API thật. Thiếu cấu hình thì lệnh báo lỗi, không báo đạt.
+- [`supabase/tests/student_os_rls.sql`](supabase/tests/student_os_rls.sql): chạy trong SQL Editor, tự rollback dữ liệu thử.
+- `npm run test:ui:serve`: mở component thật với dữ liệu giả tại http://127.0.0.1:3101, không cần Supabase. Các kiểm tra Playwright nằm trong `tests/ui/checks.playwright`.
 
-Fixture chạy tại http://127.0.0.1:3101, bundle trực tiếp component thật với dữ liệu tổng hợp. CRUD action luôn trả lỗi; chatbot dùng các nhánh hỏi lại/lỗi/thành công giả lập có nhãn Fixture để kiểm tra UI. Nó không đăng nhập, không gọi Gemini, không đọc/ghi database và không nằm trong route ứng dụng. Chạy hàm trong `tests/ui/checks.playwright` bằng Playwright để kiểm tra giữ bản nháp khi lưu lỗi, mở bản ghi khác, lựa chọn môn/trạng thái, bàn phím hộp thoại và menu mobile. Sau khi sửa source, dừng/chạy lại fixture hoặc dùng `node scripts/ui-check.mjs --build-only`. Build fixture dùng webpack có sẵn trong Next; cần xem lại script nếu nâng phiên bản Next.
+</details>
 
-Audit lúc tạo dự án: dependency production không có cảnh báo. Full audit có 5 mục high trong chuỗi công cụ phát triển ESLint → fast-glob → micromatch → braces; chưa có bản sửa tương thích được registry đề xuất. Không hạ Next hoặc tắt lint chỉ để che cảnh báo.
+Giới hạn đã biết:
 
-Để kiểm tra database thật, tạo hai tài khoản **thử riêng biệt đã xác nhận email** trong một Supabase project thử đã chạy migration, rồi điền các biến SUPABASE_TEST_* và TEST_USER_* trong `.env.local`:
+- Gemini có thể hiểu sai ngày giờ. Hãy xem lại bản ghi vừa tạo.
+- Đồng hồ Pomodoro chạy trong trang Tổng quan; rời trang khi đang chạy sẽ mất phiên đó.
+- `/calendar.ics` là file tải một lần, chưa phải lịch đăng ký tự cập nhật.
+- Chưa có Content-Security-Policy; [`next.config.ts`](next.config.ts) mới có các header bảo mật cơ bản.
 
-```powershell
-npm run test:rls
-```
+Chưa làm: ghi chú, nhắc deadline qua email hoặc Zalo, xóa cả chuỗi lịch lặp, quản lý nhóm. `[TODO: chọn mốc tiếp theo]`
 
-Script chỉ dùng publishable key, đăng nhập hai tài khoản và kiểm tra CRUD, quyền sở hữu, chống liên kết chéo môn và chống xóa dây chuyền. Nó chỉ dọn các UUID được tạo trong chính lần chạy. Thiếu cấu hình trả exit code 1 và báo CHƯA CHẠY, không giả pass.
-
-Có thể chạy nguyên file `supabase/tests/student_os_rls.sql` trong SQL Editor để kiểm tra policy và ràng buộc trực tiếp. File dùng hai user tạm, role `authenticated`/`anon`, rồi rollback toàn bộ dữ liệu thử. Kiểm tra này đã pass trên project hiện tại; nó không thay thế kiểm tra JWT, đăng nhập, email hay CRUD qua trình duyệt. Chi tiết ở `docs/VERIFICATION.md`.
-
-Kiểm tra thủ công thêm: đăng ký/xác nhận email/reset mật khẩu, phiên hết hạn, tải lại sau thay đổi, lỗi mạng khi lưu, chuyển tháng/năm, thao tác bàn phím và màn hình điện thoại.
-
-## Phối hợp với Antigravity
-
-Brief: `docs/ANTIGRAVITY.md`. Antigravity sở hữu `src/components/student/**` và `src/app/globals.css`; Codex sở hữu backend/auth/routes/config/test. Không sửa cùng file trong lúc bên kia đang làm. Không tự commit, push hoặc deploy.
-
-## Lịch lặp, nhập thời khóa biểu và xuất lịch
-
-- **Lặp hằng tuần:** khi tạo buổi học, điền “Lặp hằng tuần đến ngày” để tạo một buổi mỗi tuần cùng giờ, tối đa 26 tuần. Các buổi được tạo trong một lần ghi và là bản ghi độc lập; sửa/xóa vẫn theo từng buổi.
-- **Nhập TKB từ ảnh:** trang Lịch học → “Nhập TKB từ ảnh”. Chọn ngày bắt đầu/kết thúc học kỳ và ảnh; trình duyệt thu nhỏ ảnh (dưới giới hạn 1 MB của Server Action) rồi gửi tới Gemini. Môn không khớp hoặc giờ chỉ ghi “tiết” sẽ để trống để bạn chọn/điền trước khi lưu. Cần `GEMINI_API_KEY`; dùng chung hạn mức 10 yêu cầu/phút với chatbot. Ảnh không được lưu.
-- **Xuất .ics:** nút “Tải lịch (.ics)” tải `/calendar.ics` gồm buổi học và deadline chưa xong, để nhập vào Google Calendar/lịch điện thoại. Đây là file tải một lần (cần đăng nhập), chưa phải link đăng ký tự cập nhật.
-
-## Ưu tiên, gợi ý, kéo thả và Pomodoro
-
-**Cần chạy migration `supabase/migrations/202611160001_priority_focus.sql` một lần** (SQL Editor) trước khi chạy bản này: nó thêm cột `tasks.priority` (mặc định `normal`) và bảng `focus_sessions` có RLS. Migration chỉ thêm, không sửa/xóa dữ liệu cũ. Chưa chạy migration thì trang sau đăng nhập báo lỗi tải dữ liệu.
-
-- **Độ ưu tiên:** Cao/Bình thường/Thấp trong form bài tập; thẻ Kanban hiện “Ưu tiên cao”.
-- **Nên làm tiếp:** dashboard chọn 3 bài chưa xong: quá hạn trước, sau đó theo hạn nộp, bài ưu tiên cao được tính sớm hơn 2 ngày, thấp muộn hơn 2 ngày.
-- **Kéo thả Kanban:** kéo thẻ sang cột khác để đổi trạng thái; lỗi lưu thì thẻ quay về chỗ cũ. Trên điện thoại/bàn phím dùng các nút trạng thái trên thẻ.
-- **Phiên tập trung (Pomodoro):** chọn môn, 25 hoặc 50 phút; hết giờ hoặc “Kết thúc & lưu” sẽ ghi số phút (phiên dưới 1 phút không ghi). Lưu lỗi thì có nút thử lại. Tiến độ môn hiện số phút tập trung từ thứ Hai tuần này. Đồng hồ chạy trong trang Tổng quan; rời trang khi đang chạy sẽ mất phiên đó. Lịch sử phiên bị xóa cùng môn học.
-
-Chưa làm: ghi chú, email/Zalo nhắc deadline, xóa cả chuỗi lịch lặp, link đăng ký lịch tự cập nhật, thời gian ước tính cho bài tập và quản lý nhóm.
+Giấy phép: `[TODO: chọn giấy phép và thêm file LICENSE]`. Khi chưa có giấy phép, mã nguồn được giữ mọi quyền theo mặc định.
