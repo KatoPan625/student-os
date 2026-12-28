@@ -263,7 +263,7 @@ Giới hạn đã biết:
 - Gemini có thể hiểu sai ngày giờ. Hãy xem lại bản ghi vừa tạo.
 - Phiên học đang chạy được giữ trong trình duyệt, qua mọi trang và khi tải lại, nhưng không chuyển sang máy khác. Phiên bắt đầu quá 24 giờ thì không lưu được.
 - Ô thêm nhanh đọc ngày giờ bằng quy tắc có sẵn, không qua AI, nên chỉ hiểu các cách ghi thông dụng như “thứ 4 23h” hay “30/12 8h–10h”. Cách ghi mơ hồ (“3 ngày nữa”, “tối mai” mà không có giờ) thì app hỏi lại chứ không đoán, và có nút chuyển nguyên câu cho trợ lý.
-- Nhắc lịch: buổi học trước 15 phút; bài tập lúc 19:00 tối trước ngày hết hạn và 1 giờ trước hạn. Giờ nhắc chưa chỉnh được. Lần nào trễ quá 10 phút thì bỏ qua. Trên máy tính, trình duyệt phải đang chạy; trên iPhone, app phải nằm trên Màn hình chính.
+- Nhắc lịch: buổi học trước 15 phút; bài tập lúc 19:00 tối trước ngày hết hạn và 1 giờ trước hạn. Giờ nhắc chưa chỉnh được. Lần nào trễ quá 10 phút thì bỏ qua. Trên máy tính, trình duyệt phải đang chạy; trên iPhone, app phải nằm trên Màn hình chính. Supabase gói miễn phí tạm dừng project ít hoạt động suốt 7 ngày (có email báo trước khoảng một tuần); khi project dừng, nhắc lịch cũng dừng.
 - `/calendar.ics` là file tải một lần, chưa phải lịch đăng ký tự cập nhật.
 - Chưa có Content-Security-Policy; [`next.config.ts`](next.config.ts) mới có các header bảo mật cơ bản.
 
