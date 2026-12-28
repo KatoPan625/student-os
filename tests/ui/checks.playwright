@@ -64,6 +64,18 @@ async (page) => {
     assert(await panel.evaluate(element=>element.contains(document.activeElement)),'focus did not move to the assistant');
     await panel.getByText('Bạn muốn đặt deadline vào ngày nào').waitFor();
   });
+  await check('a sentence handed over while the assistant is busy waits in its field',async()=>{
+    await page.goto(`${origin}/dashboard`);
+    const field=page.getByRole('textbox',{name:'Thêm nhanh bài tập hoặc buổi học'});
+    const panel=page.getByRole('dialog',{name:'Trợ lý học tập'});
+    for(const text of ['học thứ 2 4 6 8h-10h','học thứ 3 5 7 8h-10h']){
+      await field.fill(text);
+      await page.getByRole('button',{name:'Nhờ trợ lý',exact:true}).click();
+      if(text.includes('2 4 6'))await panel.getByRole('button',{name:'Đóng',exact:true}).click();
+    }
+    await panel.getByText('Bạn muốn đặt deadline vào ngày nào').waitFor();
+    assert(await page.getByLabel('Yêu cầu của bạn').inputValue()==='học thứ 3 5 7 8h-10h','the waiting sentence was lost');
+  });
   await check('the menu offers reminders only when the server can send them',async()=>{
     await page.goto(`${origin}/dashboard`);
     await page.getByRole('button',{name:'Mở menu điều hướng',exact:true}).click();

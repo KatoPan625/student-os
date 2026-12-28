@@ -1,10 +1,16 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { sendNotification, WebPushError } from 'web-push';
 import { siteUrl } from '@/lib/auth';
 import { isPushEndpoint, reminderNotification, type Reminder } from '@/lib/reminders';
 
 export const maxDuration = 60;
 
+/** web-push never settles when an answer breaks off half way, which would hold up every other reminder. */
+const giveUp = async () => {
+  await sleep(15000, undefined, { ref: false });
+  throw new Error('No complete answer');
+};
 const digest = (value: string) => createHash('sha256').update(value).digest();
 
 /**
@@ -25,14 +31,14 @@ export async function POST(request: Request) {
   await Promise.all(reminders.map(async ({ id, endpoint, p256dh, auth, ...reminder }) => {
     try {
       if (!isPushEndpoint(endpoint)) throw new Error('Not a push service');
-      await sendNotification({ endpoint, keys: { p256dh, auth } }, JSON.stringify(reminderNotification(reminder, now)), {
+      await Promise.race([giveUp(), sendNotification({ endpoint, keys: { p256dh, auth } }, JSON.stringify(reminderNotification(reminder, now)), {
         vapidDetails,
         // A phone that is off until after the class or deadline should not get the reminder at all.
         TTL: Math.max(60, Math.round((Date.parse(reminder.at) - now) / 1000)),
         urgency: 'high',
         topic: reminder.item.replaceAll('-', ''),
         timeout: 10000,
-      });
+      })]);
     } catch (error) {
       const status = error instanceof WebPushError ? error.statusCode : 0;
       if (status === 404 || status === 410) gone.push(id);

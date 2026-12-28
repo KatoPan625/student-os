@@ -14,6 +14,7 @@ create function pg_temp.answer(p_status int, p_content text) returns void langua
   insert into net._http_response (id, status_code, content) select max(request_id), p_status, p_content from public.reminder_deliveries $$;
 
 insert into auth.users (id) values (pg_temp.user_id(1)), (pg_temp.user_id(2));
+insert into auth.sessions (id, user_id) values (pg_temp.user_id(1), pg_temp.user_id(1)), (pg_temp.user_id(2), pg_temp.user_id(2)), (pg_temp.user_id(3), pg_temp.user_id(1));
 insert into public.subjects (id, user_id, name, color) values
   (pg_temp.user_id(1), pg_temp.user_id(1), 'Toán', '#059669'), (pg_temp.user_id(2), pg_temp.user_id(2), 'Lý', '#059669');
 insert into public.class_sessions (user_id, subject_id, starts_at, ends_at) values
@@ -24,15 +25,18 @@ insert into public.tasks (user_id, subject_id, title, due_at, status) values
   (pg_temp.user_id(1), pg_temp.user_id(1), 'sáng sớm', '2030-01-10 00:30+07', 'doing'),
   (pg_temp.user_id(1), pg_temp.user_id(1), 'xong rồi', '2030-01-10 23:59+07', 'done');
 
+create function pg_temp.sign_in(p_user int, p_session int) returns void language sql as $$
+  select set_config('request.jwt.claims', jsonb_build_object('sub', pg_temp.user_id(p_user), 'session_id', pg_temp.user_id(p_session))::text, true) $$;
+
 -- Only the owner sees a subscription, nobody can store another address, and only the schedule may send.
 set local role authenticated;
 do $$
 begin
-  perform set_config('request.jwt.claim.sub', pg_temp.user_id(1)::text, true);
-  insert into public.push_subscriptions (id, endpoint, p256dh, auth) values
-    (pg_temp.user_id(1), 'https://fcm.googleapis.com/fcm/send/a', repeat('p', 87), repeat('a', 22)),
-    (pg_temp.user_id(2), 'https://web.push.apple.com/b', repeat('p', 87), repeat('a', 22));
-  perform set_config('request.jwt.claim.sub', pg_temp.user_id(2)::text, true);
+  perform pg_temp.sign_in(1, 1);
+  insert into public.push_subscriptions (endpoint, p256dh, auth) values ('https://fcm.googleapis.com/fcm/send/a', repeat('p', 87), repeat('a', 22));
+  perform pg_temp.sign_in(1, 3);
+  insert into public.push_subscriptions (endpoint, p256dh, auth) values ('https://web.push.apple.com/b', repeat('p', 87), repeat('a', 22));
+  perform pg_temp.sign_in(2, 2);
   assert (select count(*) = 0 from public.push_subscriptions), 'B can read A''s subscriptions';
   delete from public.push_subscriptions;
   begin
@@ -57,6 +61,7 @@ begin
   end;
 end $$;
 reset role;
+update public.push_subscriptions set id = case when endpoint like '%/a' then pg_temp.user_id(1) else pg_temp.user_id(2) end;
 
 do $$
 declare
@@ -110,9 +115,43 @@ begin
 
   -- A class moved to another time reminds again.
   perform public.send_due_reminders('2030-01-10 07:45+07');
-  update public.class_sessions set starts_at = '2030-01-10 09:00+07';
+  update public.class_sessions set starts_at = '2030-01-10 09:00+07' where user_id = pg_temp.user_id(1);
   perform public.send_due_reminders('2030-01-10 08:45+07');
   assert (select array_agg(remind_at) = array['2030-01-10 08:45+07'::timestamptz] from public.reminder_deliveries), 'A moved class was not announced again';
+
+  -- Users choose their own ids. B copies A's class id, reuses one id for a class and a task, and pads a title: nobody
+  -- gets the other's rows, nothing fails, and the request stays small.
+  delete from public.reminder_deliveries;
+  delete from public.tasks where user_id = pg_temp.user_id(1);
+  delete from public.class_sessions where user_id in (pg_temp.user_id(1), pg_temp.user_id(2));
+  insert into public.push_subscriptions (id, user_id, session_id, endpoint, p256dh, auth)
+    select gen_random_uuid(), pg_temp.user_id(2), pg_temp.user_id(2), 'https://fcm.googleapis.com/B' || n, repeat('p', 87), repeat('a', 22) from generate_series(1, 12) n;
+  insert into public.class_sessions (id, user_id, subject_id, starts_at, ends_at) values
+    (pg_temp.user_id(5), pg_temp.user_id(1), pg_temp.user_id(1), '2030-01-10 08:00+07', '2030-01-10 10:00+07'),
+    (pg_temp.user_id(6), pg_temp.user_id(2), pg_temp.user_id(2), '2030-01-10 08:00+07', '2030-01-10 10:00+07');
+  insert into public.tasks (id, user_id, subject_id, title, due_at) values
+    (pg_temp.user_id(5), pg_temp.user_id(2), pg_temp.user_id(2), 'giả', '2030-01-10 08:45+07'),
+    (pg_temp.user_id(6), pg_temp.user_id(2), pg_temp.user_id(2), 'x' || repeat(' ', 100000), '2030-01-10 08:45+07');
+  perform public.send_due_reminders('2030-01-10 07:46+07');
+  assert (select count(*) = 1 and bool_and(r ->> 'kind' = 'class' and r ->> 'subject' = 'Toán') from net.http_request_queue q,
+    jsonb_array_elements(convert_from(q.body, 'UTF8')::jsonb -> 'reminders') r
+    where q.id = (select max(id) from net.http_request_queue) and r ->> 'endpoint' like '%apple%'), 'A got something that belongs to B';
+  assert (select count(*) = 30 and count(distinct r ->> 'endpoint') = 10 and bool_and(r ->> 'subject' = 'Lý') from net.http_request_queue q,
+    jsonb_array_elements(convert_from(q.body, 'UTF8')::jsonb -> 'reminders') r
+    where q.id = (select max(id) from net.http_request_queue) and r ->> 'endpoint' like '%/B%'), 'B should get three reminders on the ten newest browsers, all their own';
+  assert (select octet_length(body) < 50000 from net.http_request_queue order by id desc limit 1), 'A padded title went out in full';
+
+  -- One account with a lot due does not hold up anyone else.
+  delete from public.reminder_deliveries;
+  insert into public.tasks (user_id, subject_id, title, due_at)
+    select pg_temp.user_id(2), pg_temp.user_id(2), 'nhiều', '2030-01-10 08:44+07' from generate_series(1, 40);
+  perform public.send_due_reminders('2030-01-10 07:46+07');
+  assert (select count(*) = 200 and count(*) filter (where subscription_id = pg_temp.user_id(2)) = 1 from public.reminder_deliveries), 'A was crowded out';
+
+  -- The session ends anywhere, for example through a password reset: its browser stops, the others go on.
+  delete from auth.sessions where id = pg_temp.user_id(3);
+  assert (select count(*) = 0 from public.push_subscriptions where id = pg_temp.user_id(2)), 'Reminders outlived their session';
+  assert (select count(*) = 12 from public.push_subscriptions), 'Another session lost its reminders';
 end $$;
 select 'PASS: reminders' as result;
 rollback;

@@ -9,6 +9,8 @@ create extension if not exists pg_net with schema extensions;
 create table public.push_subscriptions (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  -- Reminders end with the session that asked for them, so a password reset also silences a lost or shared computer.
+  session_id uuid not null default (auth.jwt() ->> 'session_id')::uuid references auth.sessions(id) on delete cascade,
   -- The app sends a request to this address, so only the browsers' own push services are allowed.
   endpoint text not null unique check (char_length(endpoint) <= 1000 and endpoint ~
     '^https://(fcm\.googleapis\.com|([a-z0-9-]+\.)+(push\.services\.mozilla\.com|push\.apple\.com|notify\.windows\.com))/'),
@@ -17,23 +19,25 @@ create table public.push_subscriptions (
   created_at timestamptz not null default now()
 );
 create index push_subscriptions_user_idx on public.push_subscriptions(user_id, created_at);
+create index push_subscriptions_session_idx on public.push_subscriptions(session_id);
 alter table public.push_subscriptions enable row level security;
 create policy "Read own push subscriptions" on public.push_subscriptions for select to authenticated using ((select auth.uid()) = user_id);
 create policy "Create own push subscriptions" on public.push_subscriptions for insert to authenticated with check ((select auth.uid()) = user_id);
 create policy "Delete own push subscriptions" on public.push_subscriptions for delete to authenticated using ((select auth.uid()) = user_id);
 revoke all on public.push_subscriptions from anon, authenticated;
-grant select, insert, delete on public.push_subscriptions to authenticated;
+grant select, delete, insert (user_id, endpoint, p256dh, auth) on public.push_subscriptions to authenticated;
 
 -- What each browser has been sent, so nothing repeats. Moving a class or deadline changes remind_at and so reminds again.
 -- No policies or grants: only the scheduled function uses it.
 create table public.reminder_deliveries (
   id uuid primary key default gen_random_uuid(),
   subscription_id uuid not null references public.push_subscriptions(id) on delete cascade,
+  kind text not null, -- users can choose their ids, so an id alone does not name one class or task
   item_id uuid not null,
   remind_at timestamptz not null,
   request_id bigint, -- the pg_net request that still has to be answered
   claimed_at timestamptz not null default now(),
-  unique (subscription_id, item_id, remind_at)
+  unique (subscription_id, kind, item_id, remind_at)
 );
 alter table public.reminder_deliveries enable row level security;
 revoke all on public.reminder_deliveries from anon, authenticated;
@@ -93,24 +97,29 @@ begin
       and t.due_at > p_now and t.due_at < p_now + interval '2 days'
       and r.remind_at > p_now - interval '10 minutes' and r.remind_at <= p_now
   ), claimed as (
-    insert into public.reminder_deliveries (subscription_id, item_id, remind_at, claimed_at)
-    select device.id, due.item_id, due.remind_at, p_now
+    insert into public.reminder_deliveries (subscription_id, kind, item_id, remind_at, claimed_at)
+    select device.id, due.kind, due.item_id, due.remind_at, p_now
     from due
     join (select id, user_id, row_number() over (partition by user_id order by created_at desc) as n from public.push_subscriptions) device
       on device.user_id = due.user_id and device.n <= 10
     where not exists (select 1 from public.reminder_deliveries sent
-      where sent.subscription_id = device.id and sent.item_id = due.item_id and sent.remind_at = due.remind_at)
-    order by due.remind_at
-    limit 200 -- one request must finish within a minute; the rest go out in the next runs
-    returning id, subscription_id, item_id, remind_at
+      where sent.subscription_id = device.id and sent.kind = due.kind and sent.item_id = due.item_id and sent.remind_at = due.remind_at)
+    -- One request must finish within a minute, so the rest go out in the next runs. Everyone's first reminder comes
+    -- before anyone's second: one busy account cannot hold up the others.
+    order by row_number() over (partition by due.user_id order by due.remind_at), due.remind_at
+    limit 200
+    on conflict do nothing
+    returning id, subscription_id, kind, item_id, remind_at
   )
   select array_agg(claimed.id), jsonb_agg(jsonb_build_object(
     'id', claimed.id, 'endpoint', device.endpoint, 'p256dh', device.p256dh, 'auth', device.auth,
-    'kind', due.kind, 'item', due.item_id, 'at', due.at, 'subject', due.subject, 'title', due.title, 'location', due.location))
+    'kind', due.kind, 'item', due.item_id, 'at', due.at, 'location', due.location,
+    -- Their length checks ignore surrounding spaces; an oversized request would be refused for everyone in it.
+    'subject', left(due.subject, 120), 'title', left(due.title, 240)))
   into v_ids, v_batch
   from claimed
   join public.push_subscriptions device on device.id = claimed.subscription_id
-  join due on due.item_id = claimed.item_id and due.remind_at = claimed.remind_at;
+  join due on due.kind = claimed.kind and due.item_id = claimed.item_id and due.remind_at = claimed.remind_at;
   if v_batch is null then return; end if;
 
   v_request := net.http_post(

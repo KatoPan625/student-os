@@ -36,23 +36,23 @@ export function AssistantPanel({ref}:{ref?:Ref<AssistantHandle>}) {
       const result=await sendAssistantMessage(request);
       if(!result.ok){setError(result.message);return;}
       setMessages(previous=>[...previous,{role:'assistant',text:result.message,created:result.created}].slice(-8) as Message[]);
-      if(!retry||draft.trim()===request.messages.at(-1)?.text)setDraft('');
+      setDraft(current=>current.trim()===request.messages.at(-1)?.text?'':current);
       setLastRequest(null);
       if(result.created)router.refresh();
     } catch {setError('Kết nối bị gián đoạn. Dùng Thử lại với cùng yêu cầu để kiểm tra lần lưu trước.');}
     finally {busy.current=false;setPending(false);}
   }
-  const compose=(text:string)=>send({requestId:crypto.randomUUID(),messages:[...messages.slice(-6).map(({role,text})=>({role,text})),{role:'user',text}]});
+  // The same text after an error keeps its request id, so what was already saved is not added twice.
+  const compose=(text:string)=>error&&text===lastRequest?.messages.at(-1)?.text?send(lastRequest,true):send({requestId:crypto.randomUUID(),messages:[...messages.slice(-6).map(({role,text})=>({role,text})),{role:'user',text}]});
   useImperativeHandle(ref,()=>({ask(text) {
     setOpen(true);
     panel.current?.focus({preventScroll:true});
-    if(busy.current)setDraft(text);
+    if(busy.current)setDraft(current=>!current.trim()||current.trim()===lastRequest?.messages.at(-1)?.text?text:`${current}\n${text}`);
     else void compose(text);
   }}));
   function submit() {
     const text=draft.trim();
     if(!text||busy.current)return;
-    if(error&&lastRequest&&text===lastRequest.messages.at(-1)?.text){void send(lastRequest,true);return;}
     void compose(text);
   }
 

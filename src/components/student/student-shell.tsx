@@ -7,7 +7,7 @@ import { signOut } from '@/app/login/actions';
 import { AssistantPanel, type AssistantHandle } from './assistant-panel';
 import { useFocus } from './focus-provider';
 import { FocusButton, FocusStrip } from './focus-timer';
-import { ReminderToggle, stopReminders } from './reminder-toggle';
+import { dropForeignReminders, ReminderToggle, stopReminders } from './reminder-toggle';
 import { ShellContext } from './shell-context';
 import { ThemeToggle } from './theme-toggle';
 
@@ -44,6 +44,8 @@ export function StudentShell({ children }: { children: React.ReactNode }) {
   const shell = useMemo(() => ({ quickText, setQuickText, quickOpen, setQuickOpen, quickSlot, focusOpen, setFocusOpen, askAssistant: (text: string) => assistant.current?.ask(text) }),
     [quickText, quickOpen, quickSlot, focusOpen]);
   const closeMenu = () => setMenuOpen(false);
+
+  useEffect(() => { void dropForeignReminders().catch(() => {}); }, []);
 
   useEffect(() => {
     function shortcut(event: KeyboardEvent) {

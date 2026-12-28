@@ -14,6 +14,12 @@ export async function stopReminders() {
   if (supported()) await (await currentSubscription())?.unsubscribe();
 }
 
+/** A session can end, or another account sign in, without “Đăng xuất” on this browser; whatever it left must stop here. */
+export async function dropForeignReminders() {
+  const subscription = supported() ? await currentSubscription() : null;
+  if (subscription && !(await reminderStatus(subscription.endpoint)).on) await subscription.unsubscribe();
+}
+
 /** Mounted each time the menu opens, so it always shows the browser's real state. */
 export function ReminderToggle() {
   const [status, setStatus] = useState<{ key: string; on: boolean } | null>(null);
@@ -47,6 +53,7 @@ export function ReminderToggle() {
       return;
     }
     setStatus({ key, on: true });
+    setMessage('Đã bật nhắc lịch trên máy này.');
     await registration.showNotification('Đã bật nhắc lịch', { body: 'Nhắc lịch của Student OS sẽ hiện như thế này.', icon: '/icon-192.png', tag: 'reminders-on' });
   }
 
@@ -54,11 +61,13 @@ export function ReminderToggle() {
     const subscription = await currentSubscription();
     await subscription?.unsubscribe();
     setStatus({ key, on: false });
+    setMessage('Đã tắt nhắc lịch trên máy này.');
     // Not needed for silence: the server also drops an address that no longer answers.
     await removeReminderDevice(subscription?.endpoint).catch(() => {});
   }
 
   async function run(change: (key: string) => Promise<void>, key: string) {
+    if (busy) return;
     setBusy(true);
     setMessage('');
     try {
@@ -75,10 +84,10 @@ export function ReminderToggle() {
     <section className="reminders" aria-label="Nhắc lịch" aria-busy={busy || (!status && !message)}>
       {status && (supported() ? (
         <>
-          <button type="button" className="btn" disabled={busy} onClick={() => void run(status.on ? turnOff : turnOn, status.key)}>
+          <button type="button" className="btn" aria-disabled={busy} onClick={() => void run(status.on ? turnOff : turnOn, status.key)}>
             {status.on ? 'Tắt nhắc lịch trên máy này' : 'Bật nhắc lịch'}
           </button>
-          <p>Báo trước buổi học 15 phút. Hạn nộp được báo lúc 19:00 tối hôm trước và khi còn 1 giờ. Đóng app vẫn nhận được.</p>
+          <p>Báo trước buổi học 15 phút. Hạn nộp được báo lúc 19:00 tối hôm trước và khi còn 1 giờ. Đóng app vẫn nhận được; trên máy tính, trình duyệt phải đang chạy.</p>
         </>
       ) : (
         <p>{needsInstall()

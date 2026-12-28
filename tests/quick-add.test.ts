@@ -307,8 +307,18 @@ test('the common spellings “thứ bẩy” and “rưởi” are not skipped',
 
 test('a weekly class is not quietly added as a single one', () => {
   for (const text of ['học Toán mỗi thứ 2 8h-10h', 'Toán hằng tuần thứ 2 8h-10h', 'học Toán thứ 2 hàng tuần từ 8h đến 10h', 'học Toán các thứ 2 8h-10h',
-    'học Toán từ nay đến tháng 3 thứ 2 8h-10h', 'hoc Toan moi thu 2 8h-10h', 'học Toán mỗi thứ 2 4 6 8h-10h']) assert.match(parse(text).problem ?? '', /lặp lại/, text);
-  for (const text of ['học bài mới Toán thứ 2 8h-10h', 'giao hàng tuần sau 8h-10h', 'ôn các chương Toán thứ 3 8h-10h', 'nộp báo cáo mỗi thứ 6 17h']) {
+    'học Toán từ nay đến tháng 3 thứ 2 8h-10h', 'hoc Toan moi thu 2 8h-10h', 'học Toán mỗi thứ 2 4 6 8h-10h', 'Toán thứ 2 8h-10h đến hết học kỳ',
+    'Toán thứ 2 8h-10h đến hết kì', 'Toán thứ 2 8h-10h đến cuối học kỳ', 'Toan thu 2 8h-10h den het hoc ky', 'học tiếng Anh mỗi tối 8h-10h',
+    'thứ 2 nào cũng học Toán 8h-10h', 'Toán mỗi buổi thứ 2 8h-10h', 'Toan moi sang thu 2 8h-10h', 'Toan moi chieu thu 5 2h-4h', 'Toán các buổi tối thứ 4 7h-9h',
+    'học Toán mỗi ngày 8h-10h', 'học Toán hàng ngày 8h-10h', 'học Toán hằng ngày 8h-10h', 'hoc Toan hang tuan thu 2 8h-10h', 'học Toán suốt học kỳ thứ 2 8h-10h',
+    'học Toán mỗi tuần thứ 3 8h-10h', 'Toán 8h-10h thứ 2 hàng tuần', 'học Toán hằng đêm 8h-10h']) assert.match(parse(text).problem ?? '', /lặp lại/, text);
+});
+
+test('words that only look like a repeat leave a single class alone', () => {
+  for (const text of ['học bài mới Toán thứ 2 8h-10h', 'giao hàng tuần sau 8h-10h', 'ôn các chương Toán thứ 3 8h-10h', 'nộp báo cáo mỗi thứ 6 17h',
+    'thi hết kỳ Toán 5/1 8h-10h', 'kiểm tra hết kỳ Toán thứ 5 8h-10h', 'ôn Toán chuẩn bị đến kỳ thi thứ 6 8h-10h', 'giao hàng ngày mai 8h-10h',
+    'nhóm nhận hàng ngày 5/1 8h-10h', 'hoc bai moi ngay mai 8h-10h', 'cửa hàng ngày mai 8h-10h', 'bán hàng ngày chủ nhật 8h-10h', 'hoc bai moi ngay 5/1 8h-10h',
+    'giao hàng tối mai 7h-9h', 'thi cuối kỳ Toán thứ 6 8h-10h', 'ôn các tuần đầu Toán thứ 6 8h-10h', 'nhom moi toi hop thu 6 8h-10h']) {
     assert.equal(parse(text).problem, undefined, text);
   }
 });

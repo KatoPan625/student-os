@@ -29,6 +29,7 @@ class WebPushError extends Error { statusCode = 0; }
 (globalThis as Record<string, unknown>).fakePush = {
   WebPushError,
   async sendNotification({ endpoint }: { endpoint: string }, payload: string, options: Record<string, unknown>) {
+    if (endpoint.endsWith('/never')) return new Promise(() => {});
     const status = Number(endpoint.split('/').pop());
     if (status) throw Object.assign(new WebPushError(), { statusCode: status });
     sent.push({ endpoint, payload, options });
@@ -54,6 +55,16 @@ test('the route sends nothing without its keys and the right secret', async () =
   for (const secret of [null, '', 'wrong', 'undefined']) assert.equal((await call(secret)).status, 401, String(secret));
   assert.equal((await call('right')).status, 200);
   assert.equal(sent.length, 0);
+});
+
+test('a push service that never finishes its answer does not hold up the rest', async context => {
+  context.mock.method(console, 'error', () => {});
+  context.mock.timers.enable({ apis: ['setTimeout'] });
+  const reminder = { ...base, p256dh: 'p', auth: 'a', kind: 'class', at: new Date(Date.now() + 900000).toISOString() };
+  const response = call('right', [{ ...reminder, id: 'stuck', endpoint: 'https://fcm.googleapis.com/never' }, { ...reminder, id: 'dead', endpoint: 'https://fcm.googleapis.com/410' }]);
+  await new Promise(resolve => setImmediate(resolve));
+  context.mock.timers.tick(15000);
+  assert.deepEqual(await (await response).json(), { gone: ['dead'], failed: ['stuck'] });
 });
 
 test('dead browsers and failed sends are reported by delivery id', async context => {

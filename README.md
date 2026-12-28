@@ -69,6 +69,7 @@ flowchart TB
 | Hạn mức Gemini | Bộ đếm trong Postgres, hàm `take_assistant_quota`, 10 lần mỗi phút mỗi tài khoản | Đúng cả khi chạy serverless và người dùng không tự đặt lại được. Không kiểm tra được hạn mức thì từ chối gọi. |
 | Đầu ra của AI | JSON theo schema, sau đó server kiểm tra lại; chỉ được thêm, không sửa hay xóa | Gemini hiểu sai cũng không phá dữ liệu cũ. Sửa và xóa phải làm bằng biểu mẫu. |
 | Nhắc lịch | Database chọn và đẩy dữ liệu cần gửi sang app | App không phải giữ khóa đọc được dữ liệu của mọi người. Đổi lại, kết quả gửi tới phút sau mới được xử lý, và lần gửi không có trả lời thì gửi lại nên hiếm khi có thông báo trùng. |
+| Máy nhận nhắc lịch | Gắn với phiên đăng nhập đã bật nó | Đổi mật khẩu hoặc đăng xuất thì máy đó ngừng nhận ngay, kể cả máy bị mất. Đăng xuất chỉ tác động lên máy đang dùng. |
 | Lịch lặp | Tạo sẵn từng buổi, tối đa 26 tuần | Truy vấn và sửa từng buổi đơn giản. Khi xóa, chuỗi được nhận ra bằng thời điểm tạo, môn, thứ và khung giờ, nên buổi đã đổi giờ sẽ không còn thuộc chuỗi. |
 
 ## Công nghệ và cấu trúc
@@ -262,7 +263,7 @@ Giới hạn đã biết:
 - Gemini có thể hiểu sai ngày giờ. Hãy xem lại bản ghi vừa tạo.
 - Phiên học đang chạy được giữ trong trình duyệt, qua mọi trang và khi tải lại, nhưng không chuyển sang máy khác. Phiên bắt đầu quá 24 giờ thì không lưu được.
 - Ô thêm nhanh đọc ngày giờ bằng quy tắc có sẵn, không qua AI, nên chỉ hiểu các cách ghi thông dụng như “thứ 4 23h” hay “30/12 8h–10h”. Cách ghi mơ hồ (“3 ngày nữa”, “tối mai” mà không có giờ) thì app hỏi lại chứ không đoán, và có nút chuyển nguyên câu cho trợ lý.
-- Nhắc lịch: buổi học trước 15 phút; bài tập lúc 19:00 tối trước ngày hết hạn và 1 giờ trước hạn. Giờ nhắc chưa chỉnh được. Lần nào trễ quá 10 phút thì bỏ qua.
+- Nhắc lịch: buổi học trước 15 phút; bài tập lúc 19:00 tối trước ngày hết hạn và 1 giờ trước hạn. Giờ nhắc chưa chỉnh được. Lần nào trễ quá 10 phút thì bỏ qua. Trên máy tính, trình duyệt phải đang chạy; trên iPhone, app phải nằm trên Màn hình chính.
 - `/calendar.ics` là file tải một lần, chưa phải lịch đăng ký tự cập nhật.
 - Chưa có Content-Security-Policy; [`next.config.ts`](next.config.ts) mới có các header bảo mật cơ bản.
 

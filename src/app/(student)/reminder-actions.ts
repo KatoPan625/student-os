@@ -3,12 +3,13 @@ import { requireUser } from '@/lib/auth';
 import { isPushEndpoint } from '@/lib/reminders';
 import type { ActionState } from '@/lib/types';
 
-/** `key` is empty until the server is set up for reminders; `on` means this browser gets the signed-in user's reminders. */
+/** `key` is empty until the server is set up for reminders; `on` means this browser gets the signed-in user's reminders. Throws when that cannot be told. */
 export async function reminderStatus(endpoint: unknown): Promise<{ key: string; on: boolean }> {
   const { supabase, user } = await requireUser();
   const key = process.env.VAPID_PUBLIC_KEY ?? '';
-  if (!key || !isPushEndpoint(endpoint)) return { key, on: false };
-  const { data } = await supabase.from('push_subscriptions').select('id').eq('endpoint', endpoint).eq('user_id', user.id).maybeSingle();
+  if (!isPushEndpoint(endpoint)) return { key, on: false };
+  const { data, error } = await supabase.from('push_subscriptions').select('id').eq('endpoint', endpoint).eq('user_id', user.id).maybeSingle();
+  if (error) throw new Error('Reminder status unavailable');
   return { key, on: Boolean(data) };
 }
 

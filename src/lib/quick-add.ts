@@ -52,8 +52,19 @@ const vague = pattern('(?:dau|giua|cuoi) (?:tuan|thang|nam)|tuan (?:tiep|ke)|(?:
 // Suspicious only while no date was found: tháng 3, mùng 5, 31-12, 05-01, 2026-12-31, 3/2027, an unaccented “mot”.
 const undated = pattern(String.raw`mot|thang ${count}|m[uo]ng \d+|t?\d{1,2}[-/]\d{4}|(?:0[1-9]|1[3-9]|2\d|3[01])[-.](?:0?[1-9]|1[0-2])|\d{1,2}[-.]0[1-9]|\d{4}[-./]\d{1,2}[-./]\d{1,2}`);
 
-// A weekly class: this field adds a single one, the assistant adds the whole series.
-const repeats = /(?<!\p{L})(?:(?:m[oỗ]i|c[aá]c|nh[uữ]ng) (?:(?:buổi )?(?:sáng|trưa|chiều|tối) )?(?:th[uứ] ?(?:[2-7]|hai|ba|t[uư]|n[aă]m|s[aá]u|b[aảẩ]y)|t[2-7]|ch[uủ] nh[aậ]t|cn|tu[aầ]n|ng[aà]y)|h[aàằ]ng (?:ng[aà]y|tu[aầ]n(?! (?:n[aà]y|sau|t[oớ]i|tr[uư][oớ]c)))|(?:đến|den|tới|toi|hết|het) (?:h[eế]t )?(?:cu[oố]i )?(?:th[aá]ng|k[yỳ]|n[aă]m))(?![\p{L}\p{N}])/u;
+// A weekly class: this field adds a single one, the assistant adds the whole series. Read from the text as typed, where
+// “mỗi” is not “mới” and “hằng” is not “hàng”; without accents only the wordings that cannot mean something else count.
+const anyDay = '(?:th[uứ] ?(?:[2-7]|hai|ba|t[uư]|n[aă]m|s[aá]u|b[aảẩ]y)|t[2-7]|ch[uủ] nh[aậ]t|cn)';
+const anyPart = '(?:sáng|sang|trưa|trua|chiều|chieu|tối|toi|đêm|dem)';
+const oneDate = String.raw`(?:mai|kia|nay|qua|m[oố]t|${anyDay}|\d{1,2}[/.-]\d{1,2}(?!\d| ?[hg:]))`;
+const oneWeek = '(?:n[aà]y|sau|t[oớ]i|tr[uư][oớ]c)';
+const repeats = [
+  `(?:m[oỗ]i|c[aá]c|những) (?:(?:bu[oổ]i|ng[aà]y) )?(?:${anyPart} )?${anyDay}`, // mỗi thứ 2, các buổi tối thứ 4
+  `(?:mỗi|các buổi|những buổi) (?:buổi )?(?:sáng|trưa|chiều|tối|đêm)|mỗi (?:ngày|tuần)|c[aá]c ng[aà]y trong tu[aầ]n|moi (?:ngay(?! ${oneDate})|tuan(?! ${oneWeek}))`,
+  `hằng (?:ngày|tuần|sáng|trưa|chiều|tối|đêm)|(?<!(?:giao|nh[aậ]n|b[aá]n|c[uử]a|mua|[dđ][aặ]t|[dđ][oơ]n|kh[aá]ch|x[eế]p|d[oọ]n|ki[eể]m|l[aấ]y|g[uử]i|tr[aả]|ch[oở]) )h[aà]ng (?:(?:ng[aà]y|sáng|trưa|chiều|tối|đêm)(?! ${oneDate})|tu[aầ]n(?! ${oneWeek}))`,
+  `(?:${anyDay}|${anyPart}|tu[aầ]n|ng[aà]y) n[aà]o c[uũ]ng`, // thứ 2 nào cũng
+  String.raw`(?:đến|den|tới|toi) (?:(?:h[eế]t|cu[oố]i) )?(?:th[aá]ng \d+|(?:h[oọ]c )?k[yỳiì]|kh[oó]a)(?! (?:h[oọ]c )?thi)|(?:đến|den|tới|toi) (?:h[eế]t|cu[oố]i) (?:th[aá]ng|n[aă]m)|su[oố]t (?:(?:h[oọ]c )?k[yỳiì]|n[aă]m|kh[oó]a|th[aá]ng)`, // đến hết học kỳ
+].map(pattern);
 
 const pad = (n: number) => String(n).padStart(2, '0');
 /** Lower case without changing the length, which “İ” would. */
@@ -152,7 +163,8 @@ export function parseQuickAdd(text: string, subjects: readonly Course[], now: Da
     if (toHour) draft.kind = 'class_session';
     draft.title = title.replace(/\(\s*\)/g, '').replace(/^[\s,;:.–-]+|[\s,;:.–-]+$/g, '').replace(/\s+/g, ' ') || (toHour ? 'Buổi học' : 'Bài tập');
 
-    if (toHour && repeats.test(lower(text.normalize('NFC').replace(/\s+/g, ' ')))) {
+    const typed = lower(text.normalize('NFC').replace(/\s+/g, ' '));
+    if (toHour && repeats.some(wording => wording.test(typed))) {
       return { ...draft, problem: 'Có vẻ là lịch lặp lại. Ô này chỉ thêm một buổi, trợ lý thêm được cả loạt.' };
     }
 
