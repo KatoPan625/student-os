@@ -38,8 +38,8 @@ export function QuickAdd({ data: { subjects }, now }: { data: StudentData; now: 
                   <p role="status">
                     <strong>{draft.kind === 'task' ? draft.title : 'Buổi học'}</strong>
                     <span className="meta">
-                      {subject ? <span className="subject" style={subjectVars(subject.color)}>{subject.name}</span> : `Chưa rõ môn${draft.problem ? '.' : ','}`}{' '}
-                      {draft.problem ?? (at && `${draft.dueAt ? 'hạn' : 'học'} ${dueLabel(toUtc(at), now)}${draft.endsAt ? ` đến ${draft.endsAt.slice(11)}` : ''}`)}
+                      {subject ? <span className="subject" style={subjectVars(subject.color)}>{subject.name}</span> : `Chưa rõ môn${at ? ',' : '.'}`}{' '}
+                      {at && `${draft.dueAt ? 'hạn' : 'học'} ${dueLabel(toUtc(at), now)}${draft.endsAt ? ` đến ${draft.endsAt.slice(11)}` : ''}${draft.problem ? '. ' : ''}`}{draft.problem}
                     </span>
                   </p>
                   <div className="quick-actions">

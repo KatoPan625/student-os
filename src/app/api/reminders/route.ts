@@ -1,5 +1,4 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
-import { setTimeout as sleep } from 'node:timers/promises';
 import { sendNotification, WebPushError } from 'web-push';
 import { siteUrl } from '@/lib/auth';
 import { isPushEndpoint, reminderNotification, type Reminder } from '@/lib/reminders';
@@ -7,10 +6,9 @@ import { isPushEndpoint, reminderNotification, type Reminder } from '@/lib/remin
 export const maxDuration = 60;
 
 /** web-push never settles when an answer breaks off half way, which would hold up every other reminder. */
-const giveUp = async () => {
-  await sleep(15000, undefined, { ref: false });
-  throw new Error('No complete answer');
-};
+const giveUp = () => new Promise<never>((_, reject) => {
+  setTimeout(() => reject(new Error('No complete answer')), 15000).unref();
+});
 const digest = (value: string) => createHash('sha256').update(value).digest();
 
 /**

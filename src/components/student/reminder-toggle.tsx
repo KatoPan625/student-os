@@ -9,6 +9,9 @@ const needsInstall = () => /iP(?:hone|ad|od)/.test(navigator.userAgent) || (/Mac
 const register = () => navigator.serviceWorker.register(new URL('../../lib/service-worker.js', import.meta.url), { scope: '/', updateViaCache: 'none' });
 const currentSubscription = async () => (await navigator.serviceWorker.getRegistration('/'))?.pushManager.getSubscription();
 
+/** One at a time in all tabs: another tab must not see a subscription that is not saved yet and take it for a foreign one. */
+const alone = <T,>(work: () => Promise<T>) => navigator.locks.request('reminders', work);
+
 /** Signing out must also stop this browser's reminders; the server drops the address when it next fails. */
 export async function stopReminders() {
   if (supported()) await (await currentSubscription())?.unsubscribe();
@@ -16,8 +19,11 @@ export async function stopReminders() {
 
 /** A session can end, or another account sign in, without “Đăng xuất” on this browser; whatever it left must stop here. */
 export async function dropForeignReminders() {
-  const subscription = supported() ? await currentSubscription() : null;
-  if (subscription && !(await reminderStatus(subscription.endpoint)).on) await subscription.unsubscribe();
+  if (!supported()) return;
+  await alone(async () => {
+    const subscription = await currentSubscription();
+    if (subscription && !(await reminderStatus(subscription.endpoint)).on) await subscription.unsubscribe();
+  });
 }
 
 /** Mounted each time the menu opens, so it always shows the browser's real state. */
@@ -43,12 +49,15 @@ export function ReminderToggle() {
     }
     const registration = await register();
     await navigator.serviceWorker.ready;
-    // One left by another account on this browser would keep sending that account's reminders.
-    await (await registration.pushManager.getSubscription())?.unsubscribe();
-    const subscription = await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
-    const saved = await saveReminderDevice(subscription.toJSON()).catch(() => null);
+    const saved = await alone(async () => {
+      // One left by another account on this browser would keep sending that account's reminders.
+      await (await registration.pushManager.getSubscription())?.unsubscribe();
+      const subscription = await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
+      const result = await saveReminderDevice(subscription.toJSON()).catch(() => null);
+      if (!result?.ok) await subscription.unsubscribe();
+      return result;
+    });
     if (!saved?.ok) {
-      await subscription.unsubscribe();
       setMessage(saved?.message ?? 'Mất kết nối. Chưa bật được nhắc lịch.');
       return;
     }

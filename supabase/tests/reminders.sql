@@ -13,6 +13,12 @@ create function pg_temp.queued() returns text[] language sql as $$
 create function pg_temp.answer(p_status int, p_content text) returns void language sql as $$
   insert into net._http_response (id, status_code, content) select max(request_id), p_status, p_content from public.reminder_deliveries $$;
 
+create function pg_temp.vanish() returns trigger language plpgsql as $$
+begin
+  delete from public.push_subscriptions where id = new.subscription_id and user_id = pg_temp.user_id(2);
+  return new;
+end $$;
+
 insert into auth.users (id) values (pg_temp.user_id(1)), (pg_temp.user_id(2));
 insert into auth.sessions (id, user_id) values (pg_temp.user_id(1), pg_temp.user_id(1)), (pg_temp.user_id(2), pg_temp.user_id(2)), (pg_temp.user_id(3), pg_temp.user_id(1));
 insert into public.subjects (id, user_id, name, color) values
@@ -87,6 +93,7 @@ begin
   perform public.send_due_reminders('2030-01-10 07:47+07');
   assert (select array_agg(id) = array[pg_temp.user_id(2)] from public.push_subscriptions), 'The dead browser was kept, or the wrong one dropped';
   assert pg_temp.queued() = '{class Toán}', 'The failed reminder was not sent again';
+  delete from public.reminder_deliveries where id::text = v_ids[1];
 
   -- An answer that is not from the route means nothing was sent.
   perform pg_temp.answer(200, '<html>');
@@ -148,10 +155,18 @@ begin
   perform public.send_due_reminders('2030-01-10 07:46+07');
   assert (select count(*) = 200 and count(*) filter (where subscription_id = pg_temp.user_id(2)) = 1 from public.reminder_deliveries), 'A was crowded out';
 
+  -- Browsers that are removed while the function runs cost nobody else their reminder.
+  delete from public.reminder_deliveries;
+  create trigger vanish before insert on public.reminder_deliveries for each row execute function pg_temp.vanish();
+  perform public.send_due_reminders('2030-01-10 07:46+07');
+  drop trigger vanish on public.reminder_deliveries;
+  assert (select count(*) between 3 and 12 from public.push_subscriptions), 'The test did not remove any browser';
+  assert (select count(*) = 1 and bool_and(request_id is not null) from public.reminder_deliveries where subscription_id = pg_temp.user_id(2)), 'A lost a reminder because B removed theirs';
+
   -- The session ends anywhere, for example through a password reset: its browser stops, the others go on.
   delete from auth.sessions where id = pg_temp.user_id(3);
   assert (select count(*) = 0 from public.push_subscriptions where id = pg_temp.user_id(2)), 'Reminders outlived their session';
-  assert (select count(*) = 12 from public.push_subscriptions), 'Another session lost its reminders';
+  assert (select count(*) >= 2 from public.push_subscriptions), 'Another session lost its reminders';
 end $$;
 select 'PASS: reminders' as result;
 rollback;

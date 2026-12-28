@@ -31,7 +31,8 @@ grant select, delete, insert (user_id, endpoint, p256dh, auth) on public.push_su
 -- No policies or grants: only the scheduled function uses it.
 create table public.reminder_deliveries (
   id uuid primary key default gen_random_uuid(),
-  subscription_id uuid not null references public.push_subscriptions(id) on delete cascade,
+  -- Not a foreign key: a browser removed while the function below runs would make its whole run fail, for everyone.
+  subscription_id uuid not null,
   kind text not null, -- users can choose their ids, so an id alone does not name one class or task
   item_id uuid not null,
   remind_at timestamptz not null,
@@ -66,8 +67,10 @@ begin
   loop
     if v_reply.status_code = 200 and v_reply.content is json object then
       delete from public.push_subscriptions where id in (
-        select d.subscription_id from public.reminder_deliveries d
-        join jsonb_array_elements_text(v_reply.content::jsonb -> 'gone') as gone(id) on gone.id = d.id::text);
+        select s.id from public.push_subscriptions s
+        join public.reminder_deliveries d on d.subscription_id = s.id
+        join jsonb_array_elements_text(v_reply.content::jsonb -> 'gone') as gone(id) on gone.id = d.id::text
+        for update of s skip locked); -- never wait for a user who is deleting the same row
       delete from public.reminder_deliveries d
         using jsonb_array_elements_text(v_reply.content::jsonb -> 'failed') as failed(id) where failed.id = d.id::text;
     else

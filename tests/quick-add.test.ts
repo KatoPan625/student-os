@@ -311,14 +311,25 @@ test('a weekly class is not quietly added as a single one', () => {
     'Toán thứ 2 8h-10h đến hết kì', 'Toán thứ 2 8h-10h đến cuối học kỳ', 'Toan thu 2 8h-10h den het hoc ky', 'học tiếng Anh mỗi tối 8h-10h',
     'thứ 2 nào cũng học Toán 8h-10h', 'Toán mỗi buổi thứ 2 8h-10h', 'Toan moi sang thu 2 8h-10h', 'Toan moi chieu thu 5 2h-4h', 'Toán các buổi tối thứ 4 7h-9h',
     'học Toán mỗi ngày 8h-10h', 'học Toán hàng ngày 8h-10h', 'học Toán hằng ngày 8h-10h', 'hoc Toan hang tuan thu 2 8h-10h', 'học Toán suốt học kỳ thứ 2 8h-10h',
-    'học Toán mỗi tuần thứ 3 8h-10h', 'Toán 8h-10h thứ 2 hàng tuần', 'học Toán hằng đêm 8h-10h']) assert.match(parse(text).problem ?? '', /lặp lại/, text);
+    'học Toán mỗi tuần thứ 3 8h-10h', 'Toán 8h-10h thứ 2 hàng tuần', 'học Toán hằng đêm 8h-10h',
+    'Toán thứ 2 8h-10h cả học kỳ', 'Toan thu 2 8h-10h ca hoc ky', 'Toán thứ 2 8h-10h đến hết HK1', 'Toán thứ 2 8h-10h tuần 1-15', 'Toán thứ 2 8h-10h từ tuần 1 đến tuần 15 học ở B2',
+    'học tiếng Anh mọi thứ 2 7h-9h', 'học tiếng Anh mọi tối 7h-9h', 'Toán mổi thứ 2 8h-10h', 'cứ thứ 2 học Toán 8h-10h', 'Toán thứ 2 8h-10h lặp lại',
+    'hoc tieng Anh moi toi 7h-9h', 'học tiếng Anh 2-4-6 18h-20h', 'học tiếng Anh 3 5 7 18h-20h']) assert.match(parse(text).problem ?? '', /lặp lại/, text);
+});
+
+test('taking a class for a weekly one still keeps the date and time that were read', () => {
+  const { startsAt, endsAt, problem } = parse('học Toán mỗi thứ 2 8h-10h');
+  assert.match(problem ?? '', /lặp lại/);
+  assert.deepEqual([startsAt, endsAt], ['2027-01-04T08:00', '2027-01-04T10:00']);
 });
 
 test('words that only look like a repeat leave a single class alone', () => {
   for (const text of ['học bài mới Toán thứ 2 8h-10h', 'giao hàng tuần sau 8h-10h', 'ôn các chương Toán thứ 3 8h-10h', 'nộp báo cáo mỗi thứ 6 17h',
     'thi hết kỳ Toán 5/1 8h-10h', 'kiểm tra hết kỳ Toán thứ 5 8h-10h', 'ôn Toán chuẩn bị đến kỳ thi thứ 6 8h-10h', 'giao hàng ngày mai 8h-10h',
     'nhóm nhận hàng ngày 5/1 8h-10h', 'hoc bai moi ngay mai 8h-10h', 'cửa hàng ngày mai 8h-10h', 'bán hàng ngày chủ nhật 8h-10h', 'hoc bai moi ngay 5/1 8h-10h',
-    'giao hàng tối mai 7h-9h', 'thi cuối kỳ Toán thứ 6 8h-10h', 'ôn các tuần đầu Toán thứ 6 8h-10h', 'nhom moi toi hop thu 6 8h-10h']) {
+    'giao hàng tối mai 7h-9h', 'thi cuối kỳ Toán thứ 6 8h-10h', 'ôn các tuần đầu Toán thứ 6 8h-10h', 'nhom moi toi hop thu 6 8h-10h',
+    'đến khoa nộp đơn thứ 2 8h-10h', 'toi hoc ky thuat lap trinh thu 3 7h-9h', 'thu 3 7h-9h toi khoa hoc may tinh', 'đến kỳ kiểm tra Toán thứ 6 8h-10h',
+    'Kế toán ngân hàng tối 6h-8h thứ 3', 'liên hoan nhà hàng tối 6h-9h thứ 7', 'hoc bai moi ngay hom nay 18h-20h']) {
     assert.equal(parse(text).problem, undefined, text);
   }
 });
