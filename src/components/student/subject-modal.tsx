@@ -6,7 +6,6 @@ import type { ActionState, Subject } from '@/lib/types';
 import { Modal } from './modal';
 import { SUBJECT_COLORS } from '@/lib/colors';
 import { LoadingIndicator } from './loading-indicator';
-import { IconClose } from './icons';
 
 interface SubjectModalProps {
   isOpen: boolean;
@@ -47,17 +46,9 @@ function SubjectModalContent({ isOpen, onClose, subject }: SubjectModalProps) {
       <div className="modal-dialog">
         <div className="modal-header">
           <h2 id="subject-modal-title" className="modal-title">
-            {isEditing ? 'Chỉnh sửa môn học' : 'Thêm môn học mới'}
+            {isEditing ? 'Sửa môn học' : 'Thêm môn học'}
           </h2>
-          <button
-            type="button"
-            className="modal-close-btn"
-            onClick={onClose}
-            disabled={pending}
-            aria-label="Đóng"
-          >
-            <IconClose />
-          </button>
+          <button type="button" className="link" onClick={onClose} disabled={pending}>Đóng</button>
         </div>
 
         <form className="modal-form" action={action} onReset={(event) => event.preventDefault()}>
@@ -66,7 +57,7 @@ function SubjectModalContent({ isOpen, onClose, subject }: SubjectModalProps) {
           {subject?.id && <input type="hidden" name="id" value={subject.id} />}
 
           <label className="form-field">
-            <span>Tên môn học <strong style={{ color: 'var(--status-overdue-text)' }}>*</strong></span>
+            <span>Tên môn học <strong className="field-required">*</strong></span>
             <input
               name="name"
               type="text"
@@ -78,7 +69,7 @@ function SubjectModalContent({ isOpen, onClose, subject }: SubjectModalProps) {
           </label>
 
           <label className="form-field">
-            <span>Mã môn học <small style={{ color: 'var(--text-muted)', fontWeight: 400 }}>(tùy chọn)</small></span>
+            <span>Mã môn học <small className="field-optional">(tùy chọn)</small></span>
             <input
               name="code"
               type="text"
@@ -89,13 +80,14 @@ function SubjectModalContent({ isOpen, onClose, subject }: SubjectModalProps) {
           </label>
 
           <div className="form-field">
-            <span>Màu nhận diện môn học <strong style={{ color: 'var(--status-overdue-text)' }}>*</strong></span>
-            <div className="color-presets" role="group" aria-label="Bảng màu gợi ý">
+            <span>Màu nhận diện môn học <strong className="field-required">*</strong></span>
+            <div className="swatches" role="group" aria-label="Bảng màu gợi ý">
               {COLOR_PRESETS.map((hex) => (
                 <button
                   key={hex}
                   type="button"
-                  className={`color-preset-dot ${selectedColor.toLowerCase() === hex.toLowerCase() ? 'active' : ''}`}
+                  className="swatch"
+                  aria-pressed={selectedColor.toLowerCase() === hex.toLowerCase()}
                   style={{ backgroundColor: hex }}
                   onClick={() => setSelectedColor(hex)}
                   title={`Chọn màu ${hex}`}
@@ -104,12 +96,11 @@ function SubjectModalContent({ isOpen, onClose, subject }: SubjectModalProps) {
               ))}
             </div>
 
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.625rem', marginTop: '0.5rem' }}>
+            <div className="swatches">
               <input
                 type="color"
                 value={selectedColor}
                 onChange={(e) => setSelectedColor(e.target.value)}
-                style={{ width: '44px', height: '36px', padding: '2px', cursor: 'pointer' }}
                 aria-label="Bộ chọn màu tùy ý"
               />
               <input
@@ -120,7 +111,6 @@ function SubjectModalContent({ isOpen, onClose, subject }: SubjectModalProps) {
                 value={selectedColor}
                 onChange={(e) => setSelectedColor(e.target.value)}
                 placeholder="#0f766e"
-                style={{ maxWidth: '130px' }}
                 title="Mã màu hex gồm 7 ký tự (vd: #0f766e)"
               />
             </div>
@@ -128,7 +118,7 @@ function SubjectModalContent({ isOpen, onClose, subject }: SubjectModalProps) {
 
           {state.message && (
             <div
-              className={`form-message ${state.ok ? 'success' : 'error'}`}
+              className="form-message"
               role={state.ok ? 'status' : 'alert'}
               aria-live="polite"
             >
@@ -139,7 +129,7 @@ function SubjectModalContent({ isOpen, onClose, subject }: SubjectModalProps) {
           <div className="modal-footer">
             <button
               type="button"
-              className="btn btn-secondary"
+              className="btn"
               onClick={onClose}
               disabled={pending}
             >
@@ -153,7 +143,7 @@ function SubjectModalContent({ isOpen, onClose, subject }: SubjectModalProps) {
               {pending ? (
                 <LoadingIndicator compact label="Đang lưu…" />
               ) : (
-                <span>{isEditing ? 'Lưu cập nhật' : 'Tạo môn học'}</span>
+                <span>{isEditing ? 'Lưu cập nhật' : 'Thêm môn học'}</span>
               )}
             </button>
           </div>

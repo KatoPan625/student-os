@@ -1,162 +1,57 @@
 'use client';
 
 import { useState } from 'react';
+import { subjectVars } from '@/lib/colors';
+import { getDashboard } from '@/lib/study';
 import type { StudentData, Subject } from '@/lib/types';
-import { SubjectModal } from './subject-modal';
+import { dueLabel, formatMinutes } from '@/lib/week';
 import { ConfirmModal } from './confirm-modal';
-import { IconPlus, IconEdit, IconTrash, IconSubjects } from './icons';
+import { SubjectModal } from './subject-modal';
 
-interface SubjectsViewProps {
-  data: StudentData;
-}
-
-export function SubjectsView({ data }: SubjectsViewProps) {
-  const [isModalOpen, setIsModalOpen] = useState(false);
-  const [editingSubject, setEditingSubject] = useState<Subject | null>(null);
-
-  // Delete confirmation state
-  const [deletingSubject, setDeletingSubject] = useState<Subject | null>(null);
-
-  const handleEdit = (sub: Subject) => {
-    setEditingSubject(sub);
-    setIsModalOpen(true);
-  };
-
-  const handleCreate = () => {
-    setEditingSubject(null);
-    setIsModalOpen(true);
-  };
+export function SubjectsView({ data, now }: { data: StudentData; now: number }) {
+  const [editing, setEditing] = useState<Subject | 'new' | null>(null);
+  const [deleting, setDeleting] = useState<Subject | null>(null);
+  const { progress, weekFocusMinutes } = getDashboard(data, new Date(now));
+  const lost = data.focusSessions.filter(s => s.subject_id === deleting?.id).reduce((sum, s) => sum + s.minutes, 0);
 
   return (
-    <>
-      <header className="page-header">
-        <div className="header-left">
-          <h1 className="page-title">Quản lý môn học</h1>
-          <p className="page-subtitle">
-            Tạo và sắp xếp các môn học trong học kỳ để gắn với bài tập và thời khóa biểu.
-          </p>
-        </div>
-        <div className="header-actions">
-          <button
-            type="button"
-            className="btn btn-primary"
-            onClick={handleCreate}
-          >
-            <IconPlus />
-            <span>Thêm môn học</span>
-          </button>
-        </div>
+    <div className="page">
+      <header className="page-head">
+        <h1>Quản lý môn học</h1>
+        <button type="button" className="btn btn-primary" onClick={() => setEditing('new')}>Thêm môn học</button>
       </header>
 
-      {data.subjects.length === 0 ? (
-        <div className="card">
-          <div className="empty-state">
-            <span className="empty-icon"><IconSubjects width="32" height="32" /></span>
-            <p className="empty-title">Chưa có môn học nào</p>
-            <p className="empty-desc">
-              Tạo môn học đầu tiên để bắt đầu thêm bài tập, hạn nộp và thời khóa biểu.
-            </p>
-            <button
-              type="button"
-              className="btn btn-primary"
-              onClick={handleCreate}
-            >
-              <IconPlus />
-              <span>Tạo môn học đầu tiên</span>
-            </button>
-          </div>
-        </div>
+      {!data.subjects.length ? (
+        <p className="empty">Chưa có môn học nào. Mỗi môn có một màu, dùng cho mọi buổi học và hạn nộp trên lịch tuần.</p>
       ) : (
-        <div className="subjects-grid">
-          {data.subjects.map((sub) => {
-            const subjectTasks = data.tasks.filter((t) => t.subject_id === sub.id);
-            const doneTasks = subjectTasks.filter((t) => t.status === 'done');
-            const subjectSessions = data.classSessions.filter((s) => s.subject_id === sub.id);
-
-            return (
-              <article key={sub.id} className="subject-card">
-                <div
-                  className="subject-card-bar"
-                  style={{ backgroundColor: sub.color || 'var(--primary)' }}
-                />
-
-                <div className="subject-card-header">
-                  <div>
-                    <h2 className="subject-name">{sub.name}</h2>
-                    {sub.code && <span className="subject-code">{sub.code}</span>}
-                  </div>
-                  <span
-                    style={{
-                      width: '14px',
-                      height: '14px',
-                      borderRadius: '50%',
-                      backgroundColor: sub.color,
-                      border: '2px solid var(--bg-card)',
-                      boxShadow: '0 0 0 1px var(--border-main)',
-                      flexShrink: 0,
-                    }}
-                    title={`Màu nhận diện: ${sub.color}`}
-                  />
-                </div>
-
-                <div className="subject-card-stats">
-                  <div>
-                    <strong>{subjectTasks.length}</strong> bài tập
-                    {subjectTasks.length > 0 && ` (${doneTasks.length} hoàn thành)`}
-                  </div>
-                  <div>
-                    <strong>{subjectSessions.length}</strong> buổi học trong lịch
-                  </div>
-                </div>
-
-                <div className="subject-card-actions">
-                  <button
-                    type="button"
-                    className="btn btn-secondary btn-sm"
-                    onClick={() => handleEdit(sub)}
-                    aria-label={`Sửa môn ${sub.name}`}
-                  >
-                    <IconEdit />
-                    <span>Sửa</span>
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn-ghost btn-sm"
-                    onClick={() => setDeletingSubject(sub)}
-                    style={{ color: 'var(--status-overdue-text)' }}
-                    aria-label={`Xóa môn ${sub.name}`}
-                  >
-                    <IconTrash />
-                    <span>Xóa</span>
-                  </button>
-                </div>
-              </article>
-            );
-          })}
-        </div>
+        <table className="subjects">
+          <thead><tr><th scope="col">Môn</th><th scope="col">Còn phải nộp</th><th scope="col">Buổi tới</th><th scope="col">Đã học tuần này</th><th scope="col"><span className="sr-only">Thao tác</span></th></tr></thead>
+          <tbody>
+            {progress.map(({ subject, done, total }) => {
+              const next = data.classSessions.find(s => s.subject_id === subject.id && Date.parse(s.starts_at) > now);
+              const minutes = weekFocusMinutes.get(subject.id);
+              return (
+                <tr key={subject.id}>
+                  <th scope="row" style={subjectVars(subject.color)}>{subject.name}{subject.code && <span>{subject.code}</span>}</th>
+                  <td data-label="Còn phải nộp">{total ? <><b>{total - done}</b> trong {total} bài</> : 'Chưa có bài'}</td>
+                  <td data-label="Buổi tới">{next ? <><b>{dueLabel(next.starts_at, now)}</b>{next.location && <span className="meta">{next.location}</span>}</> : 'Chưa xếp lịch'}</td>
+                  <td data-label="Đã học tuần này">{minutes ? <b>{formatMinutes(minutes)}</b> : 'Chưa học'}</td>
+                  <td className="row-actions">
+                    <button type="button" className="link" onClick={() => setEditing(subject)} aria-label={`Sửa môn ${subject.name}`}>Sửa</button>
+                    <button type="button" className="link" onClick={() => setDeleting(subject)} aria-label={`Xóa môn ${subject.name}`}>Xóa</button>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
       )}
 
-      {/* Subject Modal */}
-      <SubjectModal
-        isOpen={isModalOpen}
-        onClose={() => {
-          setIsModalOpen(false);
-          setEditingSubject(null);
-        }}
-        subject={editingSubject}
-      />
-
-      {/* Delete Confirmation Modal */}
-      {deletingSubject && (
-        <ConfirmModal
-          isOpen={Boolean(deletingSubject)}
-          onClose={() => setDeletingSubject(null)}
-          entity="subject"
-          id={deletingSubject.id}
-          title="Xác nhận xóa môn học"
-          description={`Bạn có chắc chắn muốn xóa môn "${deletingSubject.name}"? Lưu ý: Môn học chỉ có thể xóa khi chưa có bài tập hoặc buổi học nào liên kết.`}
-        />
+      <SubjectModal isOpen={!!editing} onClose={() => setEditing(null)} subject={editing === 'new' ? null : editing} />
+      {deleting && (
+        <ConfirmModal isOpen onClose={() => setDeleting(null)} entity="subject" id={deleting.id} title="Xóa môn học"
+          description={`Xóa môn “${deleting.name}”? Môn còn bài tập hoặc buổi học thì chưa xóa được.${lost ? ` Lịch sử ${formatMinutes(lost)} đã học của môn này sẽ mất theo.` : ''}`} />
       )}
-    </>
+    </div>
   );
 }

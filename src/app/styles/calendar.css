@@ -1,0 +1,59 @@
+.month-move, .month-tools { display: flex; align-items: center; gap: 4px 16px; flex-wrap: wrap; }
+.month-move { gap: 0; }
+.month-move > button:not(.link) { width: 40px; height: 40px; display: grid; place-items: center; }
+.month-move .link { margin-left: 8px; }
+.month-tools { margin-left: auto; }
+
+.month { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 24px; }
+.month-table { width: 100%; table-layout: fixed; border-collapse: collapse; }
+.month-table th { padding: 0 8px 6px; color: var(--muted); font-weight: 500; text-align: left; }
+.month-table td { height: 124px; border: 1px solid var(--line); vertical-align: top; }
+.month-table tbody tr:first-child td { border-top-color: var(--ink); }
+.month-table button { display: flex; flex-direction: column; justify-content: flex-start; gap: 3px; width: 100%; height: 100%; padding: 6px; text-align: left; font-size: 0.875rem; line-height: 1.3; }
+.month-table button:hover { background: var(--shade); }
+.month-table button:focus-visible { outline-offset: -4px; }
+.month-table b { padding: 1px 4px; align-self: flex-start; font-size: 1.1875rem; font-weight: 600; line-height: 1.2; }
+.month-table .other-month b { color: var(--muted); font-weight: 500; }
+.month-table [aria-pressed='true'] { box-shadow: inset 0 0 0 2px var(--ink); }
+.month-table [aria-current] b { background: var(--ink); color: var(--paper); }
+.month-class, .month-due { width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.month-class { padding: 1px 6px; background: var(--c); color: var(--on-c); }
+.month-due::before { content: ''; display: inline-block; width: 10px; height: 10px; margin: 0 6px 0 2px; border: 2px solid light-dark(var(--c), color-mix(in srgb, var(--c), #fff 45%)); }
+.month-more { color: var(--muted); }
+
+.month-day h2 { padding-bottom: 12px; border-bottom: 1px solid var(--ink); color: var(--muted); font-size: 1.0625rem; font-weight: 500; }
+.month-day h2 b { display: block; color: var(--ink); font-size: 1.875rem; font-weight: 600; line-height: 1; }
+.month-day > .meta { padding: 14px 0; }
+.month-day li { display: grid; grid-template-columns: 48px minmax(0, 1fr); padding: 12px 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+.month-day h3 { font-size: 1.0625rem; }
+.month-day .row-actions { margin-top: 4px; }
+.month-add { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 16px; }
+
+@media (width < 1000px) {
+  .month { grid-template-columns: minmax(0, 1fr); }
+}
+
+@media (width <= 768px) {
+  .month-tools { margin-left: 0; }
+  .month-table th { padding-inline: 0; font-size: 0.875rem; text-align: center; }
+  .month-table td { height: 62px; }
+  .month-table button { padding: 4px 3px; gap: 2px; }
+  .month-table b { align-self: center; }
+  /* Ô ngày hẹp: chỉ giữ vệt màu, chữ nằm ở danh sách bên dưới */
+  .month-class { height: 5px; padding: 0; font-size: 0; }
+  .month-due { height: 8px; font-size: 0; }
+  .month-due::before { display: block; width: 8px; height: 8px; margin: 0 auto; }
+  .month-more { display: none; }
+}
+
+/* Nhập thời khóa biểu từ ảnh */
+.timetable-rows { max-height: 50vh; overflow-y: auto; }
+.timetable-row { display: grid; grid-template-columns: 1.4fr 1.4fr 1fr 0.8fr 0.8fr 1fr; align-items: end; gap: 12px; padding: 12px 0; border-top: 1px solid var(--line); }
+.timetable-row.excluded { opacity: 0.6; }
+.timetable-include { display: flex; align-items: center; align-self: center; gap: 8px; min-height: 40px; overflow-wrap: anywhere; }
+.timetable-include input { width: 18px; min-height: 0; flex: none; accent-color: var(--ink); }
+
+@media (width <= 768px) {
+  .timetable-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .timetable-include { grid-column: 1 / -1; }
+}

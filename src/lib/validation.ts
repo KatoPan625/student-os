@@ -1,9 +1,10 @@
 import { toUtc } from './study.ts';
 import type { TaskPriority, TaskStatus } from './types.ts';
+import type { SeriesScope } from './series.ts';
 
-type Entity = 'subject' | 'task' | 'class_session';
 type Command =
-  | {entity: Entity; intent: 'delete'; id: string}
+  | {entity: 'subject' | 'task'; intent: 'delete'; id: string}
+  | {entity: 'class_session'; intent: 'delete'; id: string; scope?: SeriesScope}
   | {entity: 'subject'; intent: 'save'; id?: string; values: {name: string; code: string | null; color: string}}
   | {entity: 'task'; intent: 'save'; id?: string; values: {subject_id: string; title: string; description: string | null; due_at: string; status: TaskStatus; priority?: TaskPriority}}
   | {entity: 'class_session'; intent: 'save'; id?: string; values: {subject_id: string; starts_at: string; ends_at: string; location: string | null}; repeatUntil?: string};
@@ -26,8 +27,14 @@ export function parseStudentForm(form: FormData): Command {
   if (intent !== 'save' && intent !== 'delete') throw new Error('Thao tác không hợp lệ.');
   const rawId = text('id', 36);
   const id = rawId ? uuid(rawId) : undefined;
+  const scope = form.get('scope');
+  if (scope !== null && (entity !== 'class_session' || intent !== 'delete' ||
+      form.getAll('scope').length !== 1 || (scope !== 'following' && scope !== 'series'))) {
+    throw new Error('Phạm vi xóa không hợp lệ.');
+  }
   if (intent === 'delete') {
     if (!id) throw new Error('Thiếu mã bản ghi cần xóa.');
+    if (entity === 'class_session' && scope !== null) return {entity, intent, id, scope};
     return {entity, intent, id};
   }
   if (entity === 'subject') {

@@ -1,151 +1,120 @@
 'use client';
 
-import { useEffect, useState } from 'react';
-import { useRouter } from 'next/navigation';
-import { logFocusSession } from '@/app/(student)/actions';
-import type { Subject } from '@/lib/types';
-import { LoadingIndicator } from './loading-indicator';
-import { IconClock } from './icons';
+import { useState } from 'react';
+import { subjectVars } from '@/lib/colors';
+import { getDashboard } from '@/lib/study';
+import { dueLabel, focusStats, formatMinutes } from '@/lib/week';
+import type { StudentData } from '@/lib/types';
+import { useFocus } from './focus-provider';
+import { Modal } from './modal';
+import { useShell } from './shell-context';
 
-const LENGTHS = [25, 50];
-type Timer = { startedAt: string; minutes: number; endAt: number | null; remaining: number };
+function formatClock(ms: number) {
+  const seconds = Math.ceil(ms / 1000);
+  return [Math.floor(seconds / 60), seconds % 60].map(n => String(n).padStart(2, '0')).join(':');
+}
 
-const clock = (ms: number) => {
-  const seconds = Math.max(0, Math.ceil(ms / 1000));
-  return `${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`;
-};
+function FocusActions({ autoFocus }: { autoFocus?: boolean }) {
+  const focus = useFocus();
+  if (focus.saving) return null;
+  return focus.unsaved ? (
+    <>
+      {focus.canRetry && <button type="button" className="btn btn-primary" onClick={focus.retry}>Thử lưu lại</button>}
+      <button type="button" className="btn" onClick={focus.discard}>Bỏ phiên</button>
+    </>
+  ) : (
+    <>
+      <button type="button" className="btn btn-primary" autoFocus={autoFocus} onClick={focus.running ? focus.pause : focus.resume}>
+        {focus.running ? 'Tạm dừng' : 'Học tiếp'}
+      </button>
+      <button type="button" className="btn" onClick={focus.finish}>Kết thúc và lưu</button>
+    </>
+  );
+}
 
-// shortcut: the timer lives in dashboard state, so leaving the page drops a running block; persist it if users ask.
-export function FocusTimer({ subjects }: { subjects: Subject[] }) {
-  const router = useRouter();
-  const [subjectId, setSubjectId] = useState(subjects[0]?.id ?? '');
-  const [length, setLength] = useState(LENGTHS[0]);
-  const [timer, setTimer] = useState<Timer | null>(null);
-  const [now, setNow] = useState(() => Date.now());
-  const [saving, setSaving] = useState(false);
-  const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
-  // A finished block whose save failed stays here so the user can retry instead of losing it.
-  const [unsaved, setUnsaved] = useState<{ startedAt: string; minutes: number; subjectId: string } | null>(null);
+/** The timer in the top bar: starts a session when idle, shows the countdown on every screen while one runs. */
+export function FocusButton() {
+  const { run, running, remainingMs } = useFocus();
+  const { setFocusOpen } = useShell();
+  return (
+    <button type="button" className={`btn top-focus ${run ? 'btn-primary' : ''}`} onClick={() => setFocusOpen(true)}>
+      {run ? <><span className="top-focus-name">{run.taskTitle || run.subjectName}</span> {formatClock(remainingMs)}{!running && ', đang dừng'}</> : 'Học 25:00'}
+    </button>
+  );
+}
 
-  const remaining = timer ? (timer.endAt === null ? timer.remaining : timer.endAt - now) : length * 60000;
-  const running = timer?.endAt != null;
+export function FocusStrip() {
+  const { unsaved, saving, notice } = useFocus();
+  if (!unsaved || saving) return null;
+  return <div className="strip"><p role="alert">{notice?.text}</p><FocusActions /></div>;
+}
 
-  async function persist(entry: { startedAt: string; minutes: number; subjectId: string }) {
-    setSaving(true);
-    setUnsaved(null);
-    try {
-      const result = await logFocusSession({ subject_id: entry.subjectId, started_at: entry.startedAt, minutes: entry.minutes });
-      setMessage({ ok: result.ok, text: result.message });
-      if (result.ok) router.refresh();
-      else setUnsaved(entry);
-    } catch {
-      setMessage({ ok: false, text: 'Mất kết nối. Chưa lưu được phiên tập trung.' });
-      setUnsaved(entry);
-    } finally {
-      setSaving(false);
-    }
-  }
+export function FocusDialog({ data, now }: { data: StudentData; now: number }) {
+  const { focusOpen, setFocusOpen } = useShell();
+  return focusOpen ? <Dialog data={data} now={now} onClose={() => setFocusOpen(false)} /> : null;
+}
 
-  function save(minutes: number, current: Timer) {
-    setTimer(null);
-    if (minutes < 1) {
-      setMessage({ ok: false, text: 'Phiên dưới 1 phút nên không được ghi lại.' });
-      return;
-    }
-    void persist({ startedAt: current.startedAt, minutes, subjectId });
-  }
-
-  useEffect(() => {
-    if (timer?.endAt == null) return;
-    // Wall-clock end time, so a throttled background tab still finishes on time.
-    const id = window.setInterval(() => {
-      const at = Date.now();
-      setNow(at);
-      if (at >= timer.endAt!) {
-        window.clearInterval(id);
-        save(timer.minutes, timer);
-      }
-    }, 1000);
-    return () => window.clearInterval(id);
-  });
-
-  const start = () => {
-    const at = Date.now();
-    setMessage(null);
-    setNow(at);
-    setTimer({ startedAt: new Date(at).toISOString(), minutes: length, endAt: at + length * 60000, remaining: length * 60000 });
-  };
-  const pause = () => timer && setTimer({ ...timer, endAt: null, remaining: timer.endAt! - Date.now() });
-  const resume = () => {
-    if (!timer) return;
-    const at = Date.now();
-    setNow(at);
-    setTimer({ ...timer, endAt: at + timer.remaining });
-  };
-  const stop = () => timer && save(Math.floor((timer.minutes * 60000 - remaining) / 60000), timer);
+function Dialog({ data, now, onClose }: { data: StudentData; now: number; onClose: () => void }) {
+  const focus = useFocus();
+  const { run, unsaved, notice } = focus;
+  const { nextTasks, weekFocusMinutes } = getDashboard(data, new Date(now));
+  const { streak } = focusStats(data.focusSessions, now);
+  const week = [...weekFocusMinutes.values()].reduce((sum, minutes) => sum + minutes, 0);
+  const [picked, setPicked] = useState('');
+  const [minutes, setMinutes] = useState(25);
+  // The picked task can leave the list while this is open, for example after it was handed in from another tab.
+  const choices = [...nextTasks, ...data.subjects];
+  const choice = (choices.find(item => item.id === picked) ?? choices[0])?.id;
+  const task = nextTasks.find(t => t.id === choice);
+  const subject = data.subjects.find(s => s.id === (task?.subject_id ?? choice));
+  const option = (id: string, title: string, color?: string, meta?: string) => (
+    <label key={id} className="focus-option" style={subjectVars(color)}>
+      <input type="radio" name="focus" value={id} checked={choice === id} onChange={() => setPicked(id)} />
+      <span>{title}{meta && <span className="meta">{meta}</span>}</span>
+    </label>
+  );
 
   return (
-    <section className="card focus-card" aria-labelledby="focus-title">
-      <div className="card-header">
-        <h2 id="focus-title" className="card-title">
-          <IconClock />
-          <span>Phiên tập trung</span>
-        </h2>
-      </div>
-
-      {subjects.length === 0 ? (
-        <p className="empty-desc">Tạo môn học trước để ghi lại thời gian tập trung theo môn.</p>
-      ) : (
-        <>
-          <div className="focus-controls">
-            <label className="form-field">
-              <span>Môn</span>
-              <select value={subjectId} onChange={(event) => setSubjectId(event.target.value)} disabled={Boolean(timer) || saving}>
-                {subjects.map((subject) => <option key={subject.id} value={subject.id}>{subject.name}</option>)}
-              </select>
-            </label>
-            <div className="focus-lengths" role="group" aria-label="Độ dài phiên">
-              {LENGTHS.map((minutes) => (
-                <button
-                  key={minutes}
-                  type="button"
-                  className={`btn btn-sm ${length === minutes ? 'btn-primary' : 'btn-secondary'}`}
-                  aria-pressed={length === minutes}
-                  disabled={Boolean(timer) || saving}
-                  onClick={() => setLength(minutes)}
-                >
-                  {minutes} phút
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <p className="focus-clock" role="timer" aria-label={`Còn lại ${clock(remaining)}`}>{clock(remaining)}</p>
-
-          <div className="focus-actions">
-            {!timer && unsaved && (
-              <button type="button" className="btn btn-secondary" onClick={() => persist(unsaved)} disabled={saving}>
-                Thử lưu lại {unsaved.minutes} phút
-              </button>
-            )}
-            {!timer && (
-              <button type="button" className="btn btn-primary" onClick={start} disabled={saving || !subjectId}>
-                {saving ? <LoadingIndicator compact label="Đang lưu…" /> : <span>Bắt đầu</span>}
-              </button>
-            )}
-            {timer && (running
-              ? <button type="button" className="btn btn-secondary" onClick={pause}>Tạm dừng</button>
-              : <button type="button" className="btn btn-primary" onClick={resume}>Tiếp tục</button>)}
-            {timer && <button type="button" className="btn btn-ghost" onClick={stop}>Kết thúc & lưu</button>}
-          </div>
-        </>
-      )}
-
-      {message && (
-        <div className={`form-message ${message.ok ? 'success' : 'error'}`} role={message.ok ? 'status' : 'alert'} aria-live="polite">
-          {message.text}
+    <Modal titleId="focus-title" pending={false} onClose={onClose}>
+      <div className="modal-dialog">
+        <div className="modal-header">
+          <h2 className="modal-title" id="focus-title">{run ? run.taskTitle || run.subjectName : 'Học gì bây giờ?'}</h2>
+          <button type="button" className="link" onClick={onClose}>Đóng</button>
         </div>
-      )}
-    </section>
+        <div className="modal-form">
+          {run && (
+            <>
+              {run.taskTitle && <p className="meta">{run.subjectName}</p>}
+              <p className="focus-clock" role="timer" aria-live="off">{formatClock(focus.remainingMs)}</p>
+            </>
+          )}
+          {notice && <p role="status">{notice.text}</p>}
+          {run || unsaved ? <div className="modal-footer"><FocusActions autoFocus /></div> : !data.subjects.length ? (
+            <p>Thêm một môn học trước để thời gian học được ghi vào môn đó.</p>
+          ) : (
+            <form className="modal-form" onSubmit={event => {
+              event.preventDefault();
+              if (subject) focus.start({ subjectId: subject.id, subjectName: subject.name, taskTitle: task?.title, minutes });
+            }}>
+              {nextTasks.length > 0 && (
+                <fieldset><legend>Bài gấp nhất</legend>
+                  {nextTasks.map(t => option(t.id, t.title, data.subjects.find(s => s.id === t.subject_id)?.color, `hạn ${dueLabel(t.due_at, now)}`))}
+                </fieldset>
+              )}
+              <fieldset><legend>Ôn theo môn</legend>{data.subjects.map(s => option(s.id, s.name, s.color))}</fieldset>
+              <div className="modal-footer">
+                <div className="segments" role="group" aria-label="Độ dài phiên">
+                  {[25, 50].map(length => (
+                    <button key={length} type="button" aria-pressed={minutes === length} onClick={() => setMinutes(length)}>{length} phút</button>
+                  ))}
+                </div>
+                <button className="btn btn-primary">Bắt đầu</button>
+              </div>
+            </form>
+          )}
+          {week > 0 && <p className="meta">Tuần này đã học {formatMinutes(week)}{streak > 1 && `, ${streak} ngày liên tiếp`}.</p>}
+        </div>
+      </div>
+    </Modal>
   );
 }

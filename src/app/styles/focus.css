@@ -1,0 +1,9 @@
+.focus-option { display: grid; grid-template-columns: 18px minmax(0, 1fr); gap: 12px; padding: 9px 0; border-top: 1px solid var(--line-soft); cursor: pointer; }
+.focus-option input { border-radius: 50%; }
+.focus-option input:checked { background: var(--c); box-shadow: inset 0 0 0 3px var(--paper); }
+.focus-option .meta { display: block; }
+.focus-clock { font-size: clamp(5.5rem, 26vw, 9rem); font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1; letter-spacing: -0.02em; }
+.focus-clock ~ .modal-footer { justify-content: flex-start; }
+
+.focus-result { position: fixed; left: var(--gap); bottom: calc(var(--tabs) + 16px); z-index: 40; max-width: calc(100% - 2 * var(--gap)); padding: 10px 16px; background: var(--ink); color: var(--paper); animation: focus-result-hide 0s 6s forwards; pointer-events: none; }
+@keyframes focus-result-hide { to { visibility: hidden; } }

@@ -1,524 +1,125 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import { getMonthDays, localDateKey, toUtc, formatDateTime } from '@/lib/study';
-import type { StudentData, Subject, ClassSession, Task } from '@/lib/types';
-import { SessionModal } from './session-modal';
-import { TimetableImportModal } from './timetable-import-modal';
-import { TaskModal } from './task-modal';
+import { subjectVars } from '@/lib/colors';
+import { getMonthDays, localDateKey, toUtc } from '@/lib/study';
+import type { ClassSession, StudentData, Subject, Task } from '@/lib/types';
+import { clock, dueLabel, shortDate, WEEKDAYS } from '@/lib/week';
 import { ConfirmModal } from './confirm-modal';
-import {
-  IconChevronLeft,
-  IconChevronRight,
-  IconPlus,
-  IconEdit,
-  IconTrash,
-  IconClock,
-  IconMapPin,
-  IconCheck,
-} from './icons';
+import { IconChevronLeft, IconChevronRight } from './icons';
+import { SessionModal } from './session-modal';
+import { TaskModal } from './task-modal';
+import { TimetableImportModal } from './timetable-import-modal';
 
-interface CalendarViewProps {
-  data: StudentData;
+function eventsForDay(data: StudentData, key: string) {
+  const start = Date.parse(toUtc(key + 'T00:00'));
+  const end = start + 86400000;
+  const sessions = data.classSessions.filter(s => Date.parse(s.starts_at) < end && Date.parse(s.ends_at) > start);
+  const tasks = data.tasks.filter(t => Date.parse(t.due_at) >= start && Date.parse(t.due_at) < end);
+  const events = [
+    ...sessions.map(item => ({ item, at: item.starts_at })),
+    ...tasks.map(item => ({ item, at: item.due_at })),
+  ].sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
+  return { events, classes: sessions.length, deadlines: tasks.length };
 }
 
-const WEEKDAYS = [
-  'Thứ Hai',
-  'Thứ Ba',
-  'Thứ Tư',
-  'Thứ Năm',
-  'Thứ Sáu',
-  'Thứ Bảy',
-  'Chủ Nhật',
-];
-
-export function CalendarView({ data }: CalendarViewProps) {
-  // Current VN date
-  const todayKey = useMemo(() => localDateKey(new Date().toISOString()), []);
-  const [initYear, initMonth] = useMemo(() => {
-    const parts = todayKey.split('-').map(Number);
-    return [parts[0], parts[1]];
-  }, [todayKey]);
-
-  const [currentYear, setCurrentYear] = useState<number>(initYear);
-  const [currentMonth, setCurrentMonth] = useState<number>(initMonth);
-  const [selectedDateKey, setSelectedDateKey] = useState<string>(todayKey);
-
-  // Modals state
-  const [isSessionModalOpen, setIsSessionModalOpen] = useState(false);
-  const [editingSession, setEditingSession] = useState<ClassSession | null>(null);
-  const [deletingSession, setDeletingSession] = useState<ClassSession | null>(null);
-
-  const [isImportOpen, setIsImportOpen] = useState(false);
-  const [isTaskModalOpen, setIsTaskModalOpen] = useState(false);
-  const [editingTask, setEditingTask] = useState<Task | null>(null);
-  const [deletingTask, setDeletingTask] = useState<Task | null>(null);
-
-  // Subject lookup
-  const subjectMap = useMemo(() => {
-    return new Map<string, Subject>(data.subjects.map((s) => [s.id, s]));
-  }, [data.subjects]);
-
-  // Month navigation
-  const handlePrevMonth = () => {
-    if (currentMonth === 1) {
-      setCurrentYear((y) => y - 1);
-      setCurrentMonth(12);
-    } else {
-      setCurrentMonth((m) => m - 1);
-    }
-  };
-
-  const handleNextMonth = () => {
-    if (currentMonth === 12) {
-      setCurrentYear((y) => y + 1);
-      setCurrentMonth(1);
-    } else {
-      setCurrentMonth((m) => m + 1);
-    }
-  };
-
-  const handleToday = () => {
-    setCurrentYear(initYear);
-    setCurrentMonth(initMonth);
-    setSelectedDateKey(todayKey);
-  };
-
-  // Month calendar days
-  const calendarDays = useMemo(() => {
-    try {
-      return getMonthDays(currentYear, currentMonth);
-    } catch {
-      return [];
-    }
-  }, [currentYear, currentMonth]);
-
-  // Function to get sessions and tasks for any given day
-  const getEventsForDay = (dayKey: string) => {
-    try {
-      const dayStart = Date.parse(toUtc(`${dayKey}T00:00`));
-      const dayEnd = dayStart + 86400000;
-
-      const sessions = data.classSessions.filter(
-        (s) => Date.parse(s.starts_at) < dayEnd && Date.parse(s.ends_at) > dayStart
-      );
-
-      const tasks = data.tasks.filter((t) => localDateKey(t.due_at) === dayKey);
-
-      return { sessions, tasks };
-    } catch {
-      return { sessions: [], tasks: [] };
-    }
-  };
-
-  // Selected date events
-  const selectedDayEvents = getEventsForDay(selectedDateKey);
-
-  const targetMonthPrefix = `${currentYear}-${String(currentMonth).padStart(2, '0')}`;
+export function CalendarView({ data, now }: { data: StudentData; now: number }) {
+  const today = localDateKey(new Date(now).toISOString());
+  const [selected, setSelected] = useState(today);
+  const [session, setSession] = useState<ClassSession | 'new' | null>(null);
+  const [task, setTask] = useState<Task | 'new' | null>(null);
+  const [deleting, setDeleting] = useState<ClassSession | Task | null>(null);
+  const [importing, setImporting] = useState(false);
+  const [year, month] = selected.split('-').map(Number);
+  const subjects = useMemo(() => new Map<string, Subject>(data.subjects.map(s => [s.id, s])), [data.subjects]);
+  const days = useMemo(() => getMonthDays(year, month).map(key => ({ key, ...eventsForDay(data, key) })), [data, year, month]);
+  const agenda = days.find(day => day.key === selected)?.events ?? [];
+  const dayName = selected === today ? 'Hôm nay' : WEEKDAYS[days.findIndex(day => day.key === selected) % 7];
+  const changeMonth = (delta: number) => setSelected(new Date(Date.UTC(year, month - 1 + delta, 1)).toISOString().slice(0, 10));
 
   return (
-    <>
-      <header className="page-header">
-        <div className="header-left">
-          <h1 className="page-title">Lịch học & Deadline</h1>
-          <p className="page-subtitle">
-            Tổng quan thời khóa biểu cùng hạn nộp bài tập theo ngày và tháng.
-          </p>
+    <div className="page">
+      <header className="page-head">
+        <h1 aria-live="polite">Tháng {month} năm {year}</h1>
+        <div className="month-move">
+          <button type="button" aria-label="Tháng trước" onClick={() => changeMonth(-1)}><IconChevronLeft /></button>
+          <button type="button" aria-label="Tháng sau" onClick={() => changeMonth(1)}><IconChevronRight /></button>
+          {selected !== today && <button type="button" className="link" onClick={() => setSelected(today)}>Hôm nay</button>}
         </div>
-        <div className="header-actions">
-          <button
-            type="button"
-            className="btn btn-primary"
-            onClick={() => {
-              setEditingSession(null);
-              setIsSessionModalOpen(true);
-            }}
-          >
-            <IconPlus />
-            <span>Thêm buổi học</span>
-          </button>
-          <button
-            type="button"
-            className="btn btn-secondary"
-            onClick={() => {
-              setEditingTask(null);
-              setIsTaskModalOpen(true);
-            }}
-          >
-            <IconPlus />
-            <span>Thêm bài tập</span>
-          </button>
-          <button type="button" className="btn btn-secondary" onClick={() => setIsImportOpen(true)}>
-            <span>Nhập TKB từ ảnh</span>
-          </button>
-          <a className="btn btn-secondary" href="/calendar.ics" download>
-            <span>Tải lịch (.ics)</span>
-          </a>
+        <div className="month-tools">
+          <button type="button" className="link" onClick={() => setImporting(true)}>Nhập từ ảnh thời khóa biểu</button>
+          <a className="link" href="/calendar.ics" download>Tải lịch (.ics)</a>
         </div>
       </header>
 
-      <div className="calendar-wrapper">
-        {/* Topbar: Month switcher */}
-        <div className="calendar-topbar">
-          <div className="calendar-month-nav">
-            <button
-              type="button"
-              className="btn btn-secondary btn-sm"
-              onClick={handlePrevMonth}
-              aria-label="Tháng trước"
-            >
-              <IconChevronLeft />
-              <span>Tháng trước</span>
-            </button>
-            <h2 className="current-month-label">
-              Tháng {currentMonth} năm {currentYear}
-            </h2>
-            <button
-              type="button"
-              className="btn btn-secondary btn-sm"
-              onClick={handleNextMonth}
-              aria-label="Tháng sau"
-            >
-              <span>Tháng sau</span>
-              <IconChevronRight />
-            </button>
-          </div>
-
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.625rem' }}>
-            <button
-              type="button"
-              className="btn btn-secondary btn-sm"
-              onClick={handleToday}
-            >
-              <span>Hôm nay ({todayKey.split('-').reverse().join('/')})</span>
-            </button>
-          </div>
-        </div>
-
-        {/* Calendar Grid */}
-        <div className="calendar-grid-card">
-          <table className="calendar-table" aria-label={`Lịch tháng ${currentMonth} năm ${currentYear}`}>
-            <thead>
-              <tr>
-                {WEEKDAYS.map((day) => (
-                  <th key={day} className="calendar-th" scope="col">
-                    {day}
-                  </th>
+      <div className="month">
+        <table className="month-table" aria-label={`Lịch tháng ${month} năm ${year}`}>
+          <thead><tr>{WEEKDAYS.map(day => <th key={day} scope="col">{day}</th>)}</tr></thead>
+          <tbody>
+            {Array.from({ length: days.length / 7 }, (_, week) => (
+              <tr key={week}>
+                {days.slice(week * 7, week * 7 + 7).map(({ key, events, classes, deadlines }) => (
+                  <td key={key} className={key.slice(0, 7) !== selected.slice(0, 7) ? 'other-month' : undefined}>
+                    <button type="button" onClick={() => setSelected(key)} aria-pressed={key === selected} aria-current={key === today ? 'date' : undefined}
+                      aria-label={`Ngày ${shortDate(key)}: ${classes} buổi học, ${deadlines} hạn nộp`}>
+                      <b>{Number(key.slice(8))}</b>
+                      {events.slice(0, 3).map(({ item, at }) => {
+                        const subject = subjects.get(item.subject_id);
+                        return 'title' in item
+                          ? <span key={item.id} className="month-due" style={subjectVars(subject?.color)}>{item.status === 'done' ? <s>{item.title}</s> : item.title}</span>
+                          : <span key={item.id} className="month-class" style={subjectVars(subject?.color)}>{clock(at)} {subject?.name}</span>;
+                      })}
+                      {events.length > 3 && <span className="month-more">và {events.length - 3} mục nữa</span>}
+                    </button>
+                  </td>
                 ))}
               </tr>
-            </thead>
-            <tbody>
-              {Array.from({ length: Math.ceil(calendarDays.length / 7) }, (_, weekIndex) => {
-                const week = calendarDays.slice(weekIndex * 7, weekIndex * 7 + 7);
-                return (
-                  <tr key={weekIndex}>
-                    {week.map((dayKey) => {
-                      const isOtherMonth = !dayKey.startsWith(targetMonthPrefix);
-                      const isToday = dayKey === todayKey;
-                      const isSelected = dayKey === selectedDateKey;
-                      const dayNum = parseInt(dayKey.slice(8), 10);
-                      const { sessions, tasks } = getEventsForDay(dayKey);
+            ))}
+          </tbody>
+        </table>
 
-                      return (
-                        <td
-                          key={dayKey}
-                          className={`calendar-td ${isOtherMonth ? 'other-month' : ''} ${isToday ? 'today' : ''} ${isSelected ? 'selected' : ''}`}
-                          onClick={() => setSelectedDateKey(dayKey)}
-                          role="button"
-                          tabIndex={0}
-                          aria-pressed={isSelected}
-                          aria-label={`Ngày ${dayKey}: ${sessions.length} buổi học, ${tasks.length} deadline`}
-                          onKeyDown={(e) => {
-                            if (e.key === 'Enter' || e.key === ' ') {
-                              e.preventDefault();
-                              setSelectedDateKey(dayKey);
-                            }
-                          }}
-                        >
-                          <div className="day-header">
-                            <span className="day-num">{dayNum}</span>
-                            {(sessions.length > 0 || tasks.length > 0) && (
-                              <span style={{ fontSize: '0.625rem', color: 'var(--text-muted)' }}>
-                                {sessions.length + tasks.length}
-                              </span>
-                            )}
-                          </div>
-
-                          <div className="day-events">
-                            {/* Class Sessions */}
-                            {sessions.map((session) => {
-                              const sub = subjectMap.get(session.subject_id);
-                              return (
-                                <div
-                                  key={`session-${session.id}`}
-                                  className="event-chip class-session"
-                                  title={`[Buổi học] ${sub?.name || 'Môn học'} - ${formatDateTime(session.starts_at)}`}
-                                >
-                                  <span style={{ fontWeight: 700 }}>[Học]</span> {sub?.code || sub?.name || 'Môn học'}
-                                </div>
-                              );
-                            })}
-
-                            {/* Task Deadlines (Including Done) */}
-                            {tasks.map((task) => {
-                              const isDone = task.status === 'done';
-                              return (
-                                <div
-                                  key={`task-${task.id}`}
-                                  className={`event-chip ${isDone ? 'task-done' : 'task-deadline'}`}
-                                  title={`[Hạn nộp] ${task.title} (${isDone ? 'Đã xong' : 'Chưa xong'})`}
-                                >
-                                  <span style={{ fontWeight: 700 }}>
-                                    {isDone ? '[✓ Xong]' : '[Hạn]'}
-                                  </span>{' '}
-                                  {task.title}
-                                </div>
-                              );
-                            })}
-                          </div>
-                        </td>
-                      );
-                    })}
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-
-        {/* Selected Day Detail Panel */}
-        <section className="day-detail-panel" aria-labelledby="selected-day-title">
-          <div className="day-detail-header">
-            <h3 id="selected-day-title" className="day-detail-title">
-              <span>Chi tiết ngày: {selectedDateKey.split('-').reverse().join('/')}</span>
-              {selectedDateKey === todayKey && (
-                <span className="badge badge-doing" style={{ marginLeft: '0.5rem' }}>
-                  Hôm nay
-                </span>
-              )}
-            </h3>
-
-            <div style={{ display: 'flex', gap: '0.5rem' }}>
-              <button
-                type="button"
-                className="btn btn-secondary btn-sm"
-                onClick={() => {
-                  setEditingSession(null);
-                  setIsSessionModalOpen(true);
-                }}
-              >
-                <IconPlus />
-                <span>Buổi học ngày này</span>
-              </button>
-              <button
-                type="button"
-                className="btn btn-secondary btn-sm"
-                onClick={() => {
-                  setEditingTask(null);
-                  setIsTaskModalOpen(true);
-                }}
-              >
-                <IconPlus />
-                <span>Bài tập ngày này</span>
-              </button>
-            </div>
-          </div>
-
-          <div className="day-detail-grid">
-            {/* Class Sessions List */}
-            <div className="day-detail-section">
-              <div className="section-title">
-                <span>Buổi học trong ngày ({selectedDayEvents.sessions.length})</span>
-              </div>
-
-              {selectedDayEvents.sessions.length === 0 ? (
-                <p style={{ color: 'var(--text-muted)', fontSize: '0.8125rem' }}>
-                  Không có buổi học nào vào ngày này.
-                </p>
-              ) : (
-                <div className="item-list">
-                  {selectedDayEvents.sessions.map((session) => {
-                    const sub = subjectMap.get(session.subject_id);
-                    return (
-                      <article key={session.id} className="item-row">
-                        <div className="item-left">
-                          <span
-                            className="badge badge-subject"
-                            style={{ backgroundColor: sub?.color || '#475569' }}
-                          >
-                            {sub?.code || sub?.name || 'Môn'}
-                          </span>
-                          <div className="item-info">
-                            <h4 className="item-title">{sub?.name || 'Chưa rõ môn'}</h4>
-                            <div className="item-meta">
-                              <span>
-                                <IconClock /> {formatDateTime(session.starts_at)} – {formatDateTime(session.ends_at)}
-                              </span>
-                              {session.location && <span><IconMapPin /> {session.location}</span>}
-                            </div>
-                          </div>
-                        </div>
-
-                        <div style={{ display: 'flex', gap: '0.25rem' }}>
-                          <button
-                            type="button"
-                            className="btn btn-ghost btn-sm"
-                            onClick={() => {
-                              setEditingSession(session);
-                              setIsSessionModalOpen(true);
-                            }}
-                            aria-label="Sửa buổi học"
-                          >
-                            <IconEdit />
-                          </button>
-                          <button
-                            type="button"
-                            className="btn btn-ghost btn-sm"
-                            onClick={() => setDeletingSession(session)}
-                            style={{ color: 'var(--status-overdue-text)' }}
-                            aria-label="Xóa buổi học"
-                          >
-                            <IconTrash />
-                          </button>
-                        </div>
-                      </article>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
-
-            {/* Tasks / Deadlines List */}
-            <div className="day-detail-section">
-              <div className="section-title">
-                <span>Deadline bài tập ({selectedDayEvents.tasks.length})</span>
-              </div>
-
-              {selectedDayEvents.tasks.length === 0 ? (
-                <p style={{ color: 'var(--text-muted)', fontSize: '0.8125rem' }}>
-                  Không có hạn nộp bài tập nào vào ngày này.
-                </p>
-              ) : (
-                <div className="item-list">
-                  {selectedDayEvents.tasks.map((task) => {
-                    const sub = subjectMap.get(task.subject_id);
-                    const isDone = task.status === 'done';
-                    return (
-                      <article key={task.id} className="item-row">
-                        <div className="item-left">
-                          <span
-                            className="badge badge-subject"
-                            style={{ backgroundColor: sub?.color || '#475569' }}
-                          >
-                            {sub?.code || sub?.name || 'Môn'}
-                          </span>
-                          <div className="item-info">
-                            <h4
-                              className="item-title"
-                              style={isDone ? { textDecoration: 'line-through', color: 'var(--text-muted)' } : {}}
-                            >
-                              {task.title}
-                            </h4>
-                            <div className="item-meta">
-                              <span>Hạn: {formatDateTime(task.due_at)}</span>
-                              <span className={`badge badge-${task.status}`}>
-                                {isDone ? (
-                                  <>
-                                    <IconCheck /> Đã xong
-                                  </>
-                                ) : task.status === 'doing' ? (
-                                  'Đang làm'
-                                ) : (
-                                  'Cần làm'
-                                )}
-                              </span>
-                            </div>
-                          </div>
-                        </div>
-
-                        <div style={{ display: 'flex', gap: '0.25rem' }}>
-                          <button
-                            type="button"
-                            className="btn btn-ghost btn-sm"
-                            onClick={() => {
-                              setEditingTask(task);
-                              setIsTaskModalOpen(true);
-                            }}
-                            aria-label="Sửa bài tập"
-                          >
-                            <IconEdit />
-                          </button>
-                          <button
-                            type="button"
-                            className="btn btn-ghost btn-sm"
-                            onClick={() => setDeletingTask(task)}
-                            style={{ color: 'var(--status-overdue-text)' }}
-                            aria-label="Xóa bài tập"
-                          >
-                            <IconTrash />
-                          </button>
-                        </div>
-                      </article>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
+        <section className="month-day" aria-labelledby="selected-day">
+          <h2 id="selected-day" aria-live="polite">{dayName}<b>{shortDate(selected)}</b></h2>
+          {!agenda.length && <p className="meta">Ngày này còn trống.</p>}
+          <ol>
+            {agenda.map(({ item, at }) => {
+              const subject = subjects.get(item.subject_id);
+              const isTask = 'title' in item;
+              const name = subject?.name ?? 'Chưa rõ môn';
+              const label = `${isTask ? `bài tập ${item.title}` : `buổi học ${name}`} lúc ${clock(at)}`;
+              return (
+                <li key={item.id}>
+                  <time dateTime={at}>{clock(at)}</time>
+                  <div>
+                    <h3>{isTask ? `Nộp ${item.title}` : name}</h3>
+                    <p className="meta">
+                      {isTask
+                        ? <><span className="subject" style={subjectVars(subject?.color)}>{name}</span>{{ todo: 'cần làm', doing: 'đang làm', done: 'đã nộp' }[item.status]}</>
+                        : <><span className="subject" style={subjectVars(subject?.color)}>đến {localDateKey(item.ends_at) === selected ? clock(item.ends_at) : dueLabel(item.ends_at, now)}</span>{item.location}</>}
+                    </p>
+                    <p className="row-actions">
+                      <button type="button" className="link" aria-label={`Sửa ${label}`} onClick={() => isTask ? setTask(item) : setSession(item)}>Sửa</button>
+                      <button type="button" className="link" aria-label={`Xóa ${label}`} onClick={() => setDeleting(item)}>Xóa</button>
+                    </p>
+                  </div>
+                </li>
+              );
+            })}
+          </ol>
+          <div className="month-add">
+            <button type="button" className="btn" onClick={() => setSession('new')}>Thêm buổi học</button>
+            <button type="button" className="btn" onClick={() => setTask('new')}>Thêm bài tập</button>
           </div>
         </section>
       </div>
 
-      {/* Session Modal */}
-      {isImportOpen && (
-        <TimetableImportModal subjects={data.subjects} onClose={() => setIsImportOpen(false)} />
-      )}
-
-      <SessionModal
-        isOpen={isSessionModalOpen}
-        onClose={() => {
-          setIsSessionModalOpen(false);
-          setEditingSession(null);
-        }}
-        session={editingSession}
-        subjects={data.subjects}
-        defaultDateKey={selectedDateKey}
-      />
-
-      {/* Task Modal */}
-      <TaskModal
-        isOpen={isTaskModalOpen}
-        onClose={() => {
-          setIsTaskModalOpen(false);
-          setEditingTask(null);
-        }}
-        task={editingTask}
-        subjects={data.subjects}
-        defaultDateKey={selectedDateKey}
-      />
-
-      {/* Delete Session Confirmation Modal */}
-      {deletingSession && (
-        <ConfirmModal
-          isOpen={Boolean(deletingSession)}
-          onClose={() => setDeletingSession(null)}
-          entity="class_session"
-          id={deletingSession.id}
-          title="Xác nhận xóa buổi học"
-          description={`Bạn có chắc chắn muốn xóa buổi học này không? (${formatDateTime(deletingSession.starts_at)} – ${formatDateTime(deletingSession.ends_at)})`}
-        />
-      )}
-
-      {/* Delete Task Confirmation Modal */}
-      {deletingTask && (
-        <ConfirmModal
-          isOpen={Boolean(deletingTask)}
-          onClose={() => setDeletingTask(null)}
-          entity="task"
-          id={deletingTask.id}
-          title="Xác nhận xóa bài tập"
-          description={`Bạn có chắc chắn muốn xóa bài tập "${deletingTask.title}"?`}
-        />
-      )}
-    </>
+      {importing && <TimetableImportModal subjects={data.subjects} onClose={() => setImporting(false)} />}
+      <SessionModal isOpen={!!session} onClose={() => setSession(null)} session={session === 'new' ? null : session} subjects={data.subjects} defaultDateKey={selected} />
+      <TaskModal isOpen={!!task} onClose={() => setTask(null)} task={task === 'new' ? null : task} subjects={data.subjects} defaultDateKey={selected} />
+      {deleting && ('title' in deleting
+        ? <ConfirmModal isOpen onClose={() => setDeleting(null)} entity="task" id={deleting.id} title="Xóa bài tập" description={`Xóa bài tập “${deleting.title}”?`} />
+        : <ConfirmModal isOpen onClose={() => setDeleting(null)} entity="class_session" id={deleting.id} sessions={data.classSessions} title="Xóa buổi học"
+            description={`Xóa buổi ${subjects.get(deleting.subject_id)?.name ?? 'học'} lúc ${dueLabel(deleting.starts_at, now)}?`} />)}
+    </div>
   );
 }

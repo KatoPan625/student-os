@@ -8,7 +8,6 @@ import type { TimetableRow } from '@/lib/timetable';
 import type { Subject } from '@/lib/types';
 import { Modal } from './modal';
 import { LoadingIndicator } from './loading-indicator';
-import { IconClose } from './icons';
 
 const WEEKDAYS = ['Thứ Hai', 'Thứ Ba', 'Thứ Tư', 'Thứ Năm', 'Thứ Sáu', 'Thứ Bảy', 'Chủ Nhật'];
 type Row = TimetableRow & { include: boolean };
@@ -87,14 +86,12 @@ export function TimetableImportModal({ subjects, onClose }: { subjects: Subject[
       <div className="modal-dialog modal-dialog-wide">
         <div className="modal-header">
           <h2 id="timetable-modal-title" className="modal-title">Nhập thời khóa biểu từ ảnh</h2>
-          <button type="button" className="modal-close-btn" onClick={onClose} disabled={pending} aria-label="Đóng">
-            <IconClose />
-          </button>
+          <button type="button" className="link" onClick={onClose} disabled={pending}>Đóng</button>
         </div>
 
         <div className="modal-form">
           {subjects.length === 0 && (
-            <div className="form-message error" role="alert">
+            <div className="form-message" role="alert">
               Bạn chưa có môn học nào. Hãy tạo môn trước để gán các buổi học.
             </div>
           )}
@@ -116,7 +113,7 @@ export function TimetableImportModal({ subjects, onClose }: { subjects: Subject[
               accept="image/jpeg,image/png,image/webp"
               onChange={(event) => { setFile(event.target.files?.[0] ?? null); setRows(null); setMessage(null); }}
             />
-            <small style={{ color: 'var(--text-muted)' }}>
+            <small className="field-optional">
               Ảnh được gửi tới Google Gemini để đọc, không lưu lại. Kết quả có thể sai: hãy kiểm tra từng dòng trước khi lưu.
             </small>
           </label>
@@ -133,7 +130,7 @@ export function TimetableImportModal({ subjects, onClose }: { subjects: Subject[
                   <label className="form-field">
                     <span>Môn</span>
                     <select value={row.subject_id} onChange={(event) => update(index, { subject_id: event.target.value })}>
-                      <option value="">— Chọn môn —</option>
+                      <option value="">Chọn môn</option>
                       {subjects.map((subject) => (
                         <option key={subject.id} value={subject.id}>{subject.name}{subject.code ? ` (${subject.code})` : ''}</option>
                       ))}
@@ -163,13 +160,13 @@ export function TimetableImportModal({ subjects, onClose }: { subjects: Subject[
           )}
 
           {message && (
-            <div className={`form-message ${message.ok ? 'success' : 'error'}`} role={message.ok ? 'status' : 'alert'} aria-live="polite">
+            <div className="form-message" role={message.ok ? 'status' : 'alert'} aria-live="polite">
               {message.text}
             </div>
           )}
 
           <div className="modal-footer">
-            <button type="button" className="btn btn-secondary" onClick={onClose} disabled={pending}>Hủy</button>
+            <button type="button" className="btn" onClick={onClose} disabled={pending}>Hủy</button>
             {rows ? (
               <button type="button" className="btn btn-primary" onClick={save} disabled={pending || included === 0}>
                 {pending ? <LoadingIndicator compact label="Đang lưu…" /> : <span>Tạo lịch cho {included} buổi/tuần</span>}

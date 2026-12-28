@@ -15,10 +15,10 @@ export function AuthForm({reset = false, configured = true}: {reset?: boolean; c
     <form className="auth-form" action={action}>
       <input type="hidden" name="mode" value={mode}/>
       {!reset && <label className="form-field">Email<input name="email" type="email" autoComplete="email" required maxLength={254} defaultValue={state.values?.email} placeholder="ban@truong.edu.vn"/></label>}
-      {(reset || mode!=='forgot') && <label className="form-field">{reset?'Mật khẩu mới':'Mật khẩu'}<input name="password" type="password" autoComplete={reset||mode==='signup'?'new-password':'current-password'} minLength={reset||mode==='signup'?8:1} maxLength={256} required placeholder={reset||mode==='signup'?'Ít nhất 8 ký tự':'Nhập mật khẩu của bạn'}/></label>}
+      {(reset || mode!=='forgot') && <label className="form-field">{reset?'Mật khẩu mới':'Mật khẩu'}<input name="password" type="password" autoComplete={reset||mode==='signup'?'new-password':'current-password'} minLength={reset||mode==='signup'?8:1} maxLength={256} required placeholder={reset||mode==='signup'?'Ít nhất 8 ký tự':undefined}/></label>}
       {state.message && <p className="form-message" role={state.ok?'status':'alert'} aria-live="polite">{state.message}</p>}
-      <button type="submit" disabled={pending||!configured}>{pending?<LoadingIndicator compact label="Đang xử lý…"/>:reset?'Lưu mật khẩu mới':mode==='signup'?'Tạo tài khoản':mode==='forgot'?'Gửi liên kết đặt lại':'Vào góc học tập →'}</button>
-      {!reset && <button type="button" onClick={()=>setMode(mode==='forgot'?'login':'forgot')}>{mode==='forgot'?'Quay lại đăng nhập':'Quên mật khẩu?'}</button>}
+      <button type="submit" className="btn btn-primary" disabled={pending||!configured}>{pending?<LoadingIndicator compact label="Đang xử lý…"/>:reset?'Lưu mật khẩu mới':mode==='signup'?'Tạo tài khoản':mode==='forgot'?'Gửi liên kết đặt lại':'Đăng nhập'}</button>
+      {!reset && <button type="button" className="link" onClick={()=>setMode(mode==='forgot'?'login':'forgot')}>{mode==='forgot'?'Quay lại đăng nhập':'Quên mật khẩu?'}</button>}
     </form>
   </>;
 }

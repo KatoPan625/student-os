@@ -33,7 +33,7 @@ export function getMonthDays(year: number, month: number): string[] {
 }
 const PRIORITY_SHIFT = {high: -2 * 86400000, normal: 0, low: 2 * 86400000};
 /** Lower is more urgent: overdue first, then by deadline with high priority pulled 2 days earlier and low pushed 2 days later. */
-function urgency(task: {due_at: string; priority?: 'low' | 'normal' | 'high'}, now: number): number {
+export function urgency(task: {due_at: string; priority?: 'low' | 'normal' | 'high'}, now: number): number {
   const due = Date.parse(task.due_at);
   return due < now ? due - 1e15 : due + PRIORITY_SHIFT[task.priority ?? 'normal'];
 }
@@ -51,16 +51,13 @@ export function getDashboard(data: StudentData, now: Date) {
   const active = data.tasks.filter(task => task.status !== 'done');
   const byDeadline = (a: {due_at: string}, b: {due_at: string}) => Date.parse(a.due_at) - Date.parse(b.due_at);
   return {
-    todayClasses: data.classSessions.filter(session => Date.parse(session.starts_at) < dayStart + 86400000 && Date.parse(session.ends_at) > dayStart)
-      .sort((a,b) => Date.parse(a.starts_at) - Date.parse(b.starts_at)),
     overdueTasks: active.filter(task => Date.parse(task.due_at) < instant).sort(byDeadline),
-    upcomingTasks: active.filter(task => Date.parse(task.due_at) >= instant && Date.parse(task.due_at) < instant + 7 * 86400000).sort(byDeadline),
     nextTasks: [...active].sort((a, b) => urgency(a, instant) - urgency(b, instant)).slice(0, 3),
     weekFocusMinutes: focusSince(data, dayStart - ((new Date(dayStart + 7 * 3600000).getUTCDay() + 6) % 7) * 86400000),
     progress: data.subjects.map(subject => {
       const tasks = data.tasks.filter(task => task.subject_id === subject.id);
       const done = tasks.filter(task => task.status === 'done').length;
-      return { subject, done, total: tasks.length, percent: tasks.length ? Math.round(done / tasks.length * 100) : null };
+      return { subject, done, total: tasks.length };
     }),
   };
 }

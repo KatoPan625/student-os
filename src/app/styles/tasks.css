@@ -1,0 +1,34 @@
+.filters { display: grid; grid-template-columns: minmax(200px, 1fr) repeat(4, minmax(0, max-content)); align-items: center; gap: 8px 22px; margin-bottom: 26px; }
+.filters .meta { grid-column: 1 / -1; min-height: 26px; }
+
+.task-switch { display: none; }
+.board { flex: 1; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border-top: 1px solid var(--ink); }
+.board section { padding: 0 18px 40px; border-left: 1px solid var(--line); }
+.board section:first-child { padding-left: 0; border-left: 0; }
+.board section.drag-over { background: var(--shade); box-shadow: inset 0 4px var(--ink); }
+.board h2 { padding: 12px 0; color: var(--muted); font-size: 1.0625rem; font-weight: 500; }
+.board h2 b { display: block; color: var(--ink); font-size: 1.875rem; font-weight: 600; line-height: 1; }
+
+.task { display: grid; grid-template-columns: 18px minmax(0, 1fr); gap: 12px; padding: 14px 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; cursor: grab; }
+.task h3 { font-size: 1.1875rem; line-height: 1.2; }
+.task h3 button { text-align: left; font-weight: 600; }
+.task h3 button:hover { text-decoration: underline; text-underline-offset: 3px; }
+.task s { color: var(--muted); font-weight: 500; }
+.task .meta { margin-top: 3px; }
+.task-note { margin-top: 6px; white-space: pre-wrap; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+.task-actions, .row-actions { display: flex; flex-wrap: wrap; gap: 0 16px; font-size: 0.9375rem; }
+.task-actions { margin-top: 6px; color: var(--muted); }
+.task:hover .task-actions, .task:focus-within .task-actions { color: var(--ink); }
+
+@media (width < 1000px) {
+  .filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .filters input { grid-column: 1 / -1; }
+}
+
+@media (width <= 768px) {
+  .task-switch { display: flex; }
+  .board { grid-template-columns: minmax(0, 1fr); border-top: 0; }
+  .board section { padding: 0; border: 0; }
+  .board section[data-active='false'], .board h2 { display: none; }
+  .task:first-child { border-top: 0; }
+}

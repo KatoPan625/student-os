@@ -1,2 +1,2 @@
 import {LoadingIndicator} from '@/components/student/loading-indicator';
-export default function Loading() {return <main aria-busy="true" className="page-loading"><LoadingIndicator label="Đang tải góc học tập của bạn…"/></main>;}
+export default function Loading() {return <div aria-busy="true" className="page"><LoadingIndicator label="Đang tải lịch của bạn…"/></div>;}
