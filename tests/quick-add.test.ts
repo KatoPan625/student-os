@@ -304,3 +304,11 @@ test('vague weeks and mistyped days ask, but a written date settles them', () =>
 test('the common spellings “thứ bẩy” and “rưởi” are not skipped', () => {
   assert.deepEqual(misread([['nộp bài thứ bẩy 8h', '2027-01-02T08:00'], ['họp nhóm 8h rưởi tối mai', '2026-12-31T20:30']]), []);
 });
+
+test('a weekly class is not quietly added as a single one', () => {
+  for (const text of ['học Toán mỗi thứ 2 8h-10h', 'Toán hằng tuần thứ 2 8h-10h', 'học Toán thứ 2 hàng tuần từ 8h đến 10h', 'học Toán các thứ 2 8h-10h',
+    'học Toán từ nay đến tháng 3 thứ 2 8h-10h', 'hoc Toan moi thu 2 8h-10h', 'học Toán mỗi thứ 2 4 6 8h-10h']) assert.match(parse(text).problem ?? '', /lặp lại/, text);
+  for (const text of ['học bài mới Toán thứ 2 8h-10h', 'giao hàng tuần sau 8h-10h', 'ôn các chương Toán thứ 3 8h-10h', 'nộp báo cáo mỗi thứ 6 17h']) {
+    assert.equal(parse(text).problem, undefined, text);
+  }
+});

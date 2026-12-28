@@ -184,6 +184,8 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--i
 
 .student-sidebar.open { visibility: visible; }
 .student-sidebar p { color: var(--muted); font-size: 0.9375rem; }
+.reminders { display: grid; justify-items: start; gap: 8px; }
+.reminders p:empty { display: none; }
 
 /* Dải thông báo ngay dưới thanh trên */
 .strip { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 18px; padding: 9px var(--gap); background: var(--shade); border-bottom: 1px solid var(--line); }

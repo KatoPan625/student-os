@@ -52,6 +52,9 @@ const vague = pattern('(?:dau|giua|cuoi) (?:tuan|thang|nam)|tuan (?:tiep|ke)|(?:
 // Suspicious only while no date was found: tháng 3, mùng 5, 31-12, 05-01, 2026-12-31, 3/2027, an unaccented “mot”.
 const undated = pattern(String.raw`mot|thang ${count}|m[uo]ng \d+|t?\d{1,2}[-/]\d{4}|(?:0[1-9]|1[3-9]|2\d|3[01])[-.](?:0?[1-9]|1[0-2])|\d{1,2}[-.]0[1-9]|\d{4}[-./]\d{1,2}[-./]\d{1,2}`);
 
+// A weekly class: this field adds a single one, the assistant adds the whole series.
+const repeats = /(?<!\p{L})(?:(?:m[oỗ]i|c[aá]c|nh[uữ]ng) (?:(?:buổi )?(?:sáng|trưa|chiều|tối) )?(?:th[uứ] ?(?:[2-7]|hai|ba|t[uư]|n[aă]m|s[aá]u|b[aảẩ]y)|t[2-7]|ch[uủ] nh[aậ]t|cn|tu[aầ]n|ng[aà]y)|h[aàằ]ng (?:ng[aà]y|tu[aầ]n(?! (?:n[aà]y|sau|t[oớ]i|tr[uư][oớ]c)))|(?:đến|den|tới|toi|hết|het) (?:h[eế]t )?(?:cu[oố]i )?(?:th[aá]ng|k[yỳ]|n[aă]m))(?![\p{L}\p{N}])/u;
+
 const pad = (n: number) => String(n).padStart(2, '0');
 /** Lower case without changing the length, which “İ” would. */
 const lower = (text: string) => text.replace(/\p{L}/gu, letter => letter.toLowerCase().length === letter.length ? letter.toLowerCase() : letter);
@@ -148,6 +151,10 @@ export function parseQuickAdd(text: string, subjects: readonly Course[], now: Da
     const [, before, fromHour, fromMinutes, after, toHour, toMinutes, last] = hours ?? [];
     if (toHour) draft.kind = 'class_session';
     draft.title = title.replace(/\(\s*\)/g, '').replace(/^[\s,;:.–-]+|[\s,;:.–-]+$/g, '').replace(/\s+/g, ' ') || (toHour ? 'Buổi học' : 'Bài tập');
+
+    if (toHour && repeats.test(lower(text.normalize('NFC').replace(/\s+/g, ' ')))) {
+      return { ...draft, problem: 'Có vẻ là lịch lặp lại. Ô này chỉ thêm một buổi, trợ lý thêm được cả loạt.' };
+    }
 
     const dayPart = numeric?.groups?.part ?? named?.groups?.part;
     const own = before ?? after ?? (last && dayPart);

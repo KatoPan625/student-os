@@ -4,6 +4,12 @@ export async function mutateStudentData(_previous:ActionState,form:FormData):Pro
   await new Promise(resolve=>setTimeout(resolve,30));
   return {ok:false,message:'Lỗi thử nghiệm: chưa lưu dữ liệu.',values:Object.fromEntries([...form].map(([key,value])=>[key,String(value)]))};
 }
+// “?push” shows the reminder control as on a server that has its keys; the address is never a real push service.
+export async function reminderStatus():Promise<{key:string;on:boolean}> {
+  return {key:new URLSearchParams(location.search).has('push')?'fixture-key':'',on:false};
+}
+export async function saveReminderDevice():Promise<ActionState> {return {ok:false,message:'Lỗi thử nghiệm: chưa bật nhắc lịch.'};}
+export async function removeReminderDevice():Promise<void> {}
 export async function signOut() { /* UI fixture never authenticates or changes real data. */ }
 const assistantAttempts=new Map<string,number>();
 export async function sendAssistantMessage(input:{requestId:string;messages:AssistantMessage[]}):Promise<AssistantState> {

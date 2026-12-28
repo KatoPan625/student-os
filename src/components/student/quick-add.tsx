@@ -14,7 +14,7 @@ import { TaskModal } from './task-modal';
 
 /** Reads the text typed in the top bar, previews it under the field, and opens the matching form filled in. */
 export function QuickAdd({ data: { subjects }, now }: { data: StudentData; now: number }) {
-  const { quickText, setQuickText, quickOpen, setQuickOpen, quickSlot } = useShell();
+  const { quickText, setQuickText, quickOpen, setQuickOpen, quickSlot, askAssistant } = useShell();
   const [blank, setBlank] = useState<'task' | 'class_session' | 'subject' | null>(null);
   const draft = parseQuickAdd(quickText, subjects, new Date(now));
   const subject = subjects.find(s => s.id === draft.subjectId);
@@ -42,7 +42,13 @@ export function QuickAdd({ data: { subjects }, now }: { data: StudentData; now: 
                       {draft.problem ?? (at && `${draft.dueAt ? 'hạn' : 'học'} ${dueLabel(toUtc(at), now)}${draft.endsAt ? ` đến ${draft.endsAt.slice(11)}` : ''}`)}
                     </span>
                   </p>
-                  <button className="btn btn-primary">{draft.kind === 'task' ? 'Thêm bài tập' : 'Thêm buổi học'}</button>
+                  <div className="quick-actions">
+                    <button className="btn btn-primary">{draft.kind === 'task' ? 'Thêm bài tập' : 'Thêm buổi học'}</button>
+                    {draft.problem && <button type="button" className="btn" onClick={() => {
+                      askAssistant(quickText.trim());
+                      setQuickText('');
+                    }}>Nhờ trợ lý</button>}
+                  </div>
                 </div>
               )}
           <p className="quick-forms">
