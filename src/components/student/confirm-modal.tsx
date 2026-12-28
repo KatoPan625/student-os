@@ -1,11 +1,12 @@
 'use client';
 
-import { useActionState, useEffect, useRef } from 'react';
+import { useActionState, useEffect, useRef, useState } from 'react';
 import { mutateStudentData } from '@/app/(student)/actions';
-import type { ActionState } from '@/lib/types';
+import { localDateKey } from '@/lib/study';
+import { seriesOf, type SeriesScope } from '@/lib/series';
+import type { ActionState, ClassSession } from '@/lib/types';
 import { Modal } from './modal';
 import { LoadingIndicator } from './loading-indicator';
-import { IconClose } from './icons';
 
 interface ConfirmModalProps {
   isOpen: boolean;
@@ -14,6 +15,7 @@ interface ConfirmModalProps {
   id: string;
   title: string;
   description: string;
+  sessions?: ClassSession[];
 }
 
 export function ConfirmModal(props: ConfirmModalProps) {
@@ -27,11 +29,19 @@ function ConfirmModalContent({
   id,
   title,
   description,
+  sessions = [],
 }: ConfirmModalProps) {
   const [state, action, pending] = useActionState<ActionState, FormData>(
     mutateStudentData,
     { ok: false, message: '' }
   );
+
+  const [scope, setScope] = useState<SeriesScope | 'single'>('single');
+  const anchor = entity === 'class_session' && sessions.find(s => s.id === id);
+  const series = anchor ? seriesOf(anchor, sessions) : [];
+  const following = anchor ? series.filter(s => Date.parse(s.starts_at) >= Date.parse(anchor.starts_at)).length : 0;
+  const last = series.at(-1);
+  const count = scope === 'single' ? 1 : scope === 'following' ? following : series.length;
 
   const prevRef = useRef(state);
 
@@ -53,29 +63,36 @@ function ConfirmModalContent({
           <h2 id="confirm-modal-title" className="modal-title">
             {title}
           </h2>
-          <button
-            type="button"
-            className="modal-close-btn"
-            onClick={onClose}
-            disabled={pending}
-            aria-label="Đóng hộp thoại"
-          >
-            <IconClose />
-          </button>
+          <button type="button" className="link" onClick={onClose} disabled={pending}>Đóng</button>
         </div>
 
-        <form className="modal-form" action={action}>
+        <form className="modal-form" action={action} onReset={event => event.preventDefault()}>
           <input type="hidden" name="entity" value={entity} />
           <input type="hidden" name="intent" value="delete" />
           <input type="hidden" name="id" value={id} />
 
-          <p style={{ color: 'var(--text-main)', fontSize: '0.875rem', lineHeight: '1.5' }}>
-            {description}
-          </p>
+          <p>{description}</p>
+
+          {series.length > 1 && last && (
+            <fieldset className="series-options" disabled={pending}>
+              <legend>Chọn buổi cần xóa</legend>
+              {([
+                ['single', 'Chỉ buổi này'],
+                ['following', `Buổi này và các buổi sau (${following} buổi)`],
+                ['series', `Cả chuỗi (${series.length} buổi, đến ${localDateKey(last.starts_at).split('-').reverse().join('/')})`],
+              ] as const).map(([value, label]) => (
+                <label key={value}>
+                  <input type="radio" name="choice" value={value} checked={scope === value} onChange={() => setScope(value)} />
+                  {label}
+                </label>
+              ))}
+              {scope !== 'single' && <input type="hidden" name="scope" value={scope} />}
+            </fieldset>
+          )}
 
           {state.message && (
             <div
-              className={`form-message ${state.ok ? 'success' : 'error'}`}
+              className="form-message"
               role={state.ok ? 'status' : 'alert'}
               aria-live="polite"
             >
@@ -86,11 +103,11 @@ function ConfirmModalContent({
           <div className="modal-footer">
             <button
               type="button"
-              className="btn btn-secondary"
+              className="btn"
               onClick={onClose}
               disabled={pending}
             >
-              Hủy bỏ
+              Hủy
             </button>
             <button
               type="submit"
@@ -100,7 +117,7 @@ function ConfirmModalContent({
               {pending ? (
                 <LoadingIndicator compact label="Đang xóa…" />
               ) : (
-                <span>Xác nhận xóa</span>
+                <span>{series.length > 1 ? `Xóa ${count} buổi học` : 'Xác nhận xóa'}</span>
               )}
             </button>
           </div>

@@ -27,7 +27,7 @@ export async function saveTimetable():Promise<ActionState> {
   await new Promise(resolve=>setTimeout(resolve,30));
   return {ok:false,message:'Lỗi thử nghiệm: chưa lưu dữ liệu.'};
 }
-export async function logFocusSession():Promise<ActionState> {
+export async function logFocusSession(input: {id:string; subject_id:string; started_at:string; minutes:number}):Promise<ActionState & {permanent?:boolean}> {
   await new Promise(resolve=>setTimeout(resolve,30));
-  return {ok:false,message:'Lỗi thử nghiệm: chưa lưu phiên tập trung.'};
+  return {ok:false,message:`Lỗi thử nghiệm: chưa lưu phiên tập trung ${input.minutes} phút.`};
 }

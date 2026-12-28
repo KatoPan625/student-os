@@ -9,7 +9,7 @@ Gom môn học, deadline và lịch học của một sinh viên vào một ch�
 
 [Mở Student OS](https://panstudentos.vercel.app) · [Kết quả kiểm tra](docs/VERIFICATION.md)
 
-![Trang Tổng quan của Student OS: bài nên làm tiếp, đồng hồ tập trung, lịch học hôm nay và hạn nộp trong 7 ngày](docs/demo.png)
+![Trang Tuần của Student OS: lưới bảy ngày với buổi học theo màu môn, hạn nộp dưới chân mỗi ngày và dải đỏ báo bài quá hạn](docs/demo.png)
 
 Ảnh chụp giao diện với dữ liệu mẫu.
 
@@ -19,7 +19,7 @@ Một ứng dụng Next.js duy nhất: trang được render phía server, ghi d
 
 ```mermaid
 flowchart TB
-  browser["Trình duyệt<br/>dashboard, Kanban, lịch, chat"]
+  browser["Trình duyệt<br/>tuần, tháng, bài tập, chat"]
 
   subgraph next["Next.js trên Vercel"]
     proxy["proxy.ts<br/>làm mới phiên"]
@@ -50,7 +50,7 @@ flowchart TB
 2. [`getStudentData`](src/lib/data.ts) đọc song song môn học, bài tập, buổi học và phiên tập trung, theo từng trang 1.000 dòng.
 3. Biểu mẫu đi qua [`parseStudentForm`](src/lib/validation.ts) rồi ghi vào Postgres. RLS và khóa ngoại ghép kiểm tra lại quyền sở hữu.
 4. Với trợ lý, server trừ hạn mức, gửi câu hỏi kèm danh sách môn và lịch 14 ngày tới cho Gemini, rồi kiểm tra JSON trả về trước khi ghi.
-5. Mã yêu cầu do trình duyệt tạo được dùng làm khóa chính, nên bấm "Thử lại" không tạo bản trùng.
+5. Với trợ lý và phiên học, mã do trình duyệt tạo được dùng làm khóa chính, nên bấm "Thử lại" không tạo bản trùng.
 
 ## Quyết định kỹ thuật và đánh đổi
 
@@ -60,7 +60,7 @@ flowchart TB
 | Chống tạo trùng | UUID của yêu cầu là khóa chính; chuỗi buổi học dùng UUID suy ra từ mã yêu cầu | Gửi lại sau khi mất kết nối vẫn an toàn khi chạy nhiều instance. Môn mới và lịch của nó là hai lần ghi, nên lỗi giữa chừng có thể để lại môn chưa có lịch. |
 | Hạn mức Gemini | Bộ đếm trong Postgres, hàm `take_assistant_quota`, 10 lần mỗi phút mỗi tài khoản | Đúng cả khi chạy serverless và người dùng không tự đặt lại được. Không kiểm tra được hạn mức thì từ chối gọi. |
 | Đầu ra của AI | JSON theo schema, sau đó server kiểm tra lại; chỉ được thêm, không sửa hay xóa | Gemini hiểu sai cũng không phá dữ liệu cũ. Sửa và xóa phải làm bằng biểu mẫu. |
-| Lịch lặp | Tạo sẵn từng buổi, tối đa 26 tuần | Truy vấn và sửa từng buổi đơn giản. Chưa xóa được cả chuỗi một lần. |
+| Lịch lặp | Tạo sẵn từng buổi, tối đa 26 tuần | Truy vấn và sửa từng buổi đơn giản. Khi xóa, chuỗi được nhận ra bằng thời điểm tạo, môn, thứ và khung giờ, nên buổi đã đổi giờ sẽ không còn thuộc chuỗi. |
 
 ## Công nghệ và cấu trúc
 
@@ -81,8 +81,9 @@ flowchart TB
 │   │   ├── auth/callback/    Đổi mã xác nhận email lấy phiên
 │   │   ├── calendar.ics/     Tải lịch
 │   │   ├── login/            Đăng nhập, đăng ký, quên mật khẩu
-│   │   └── reset-password/   Đặt mật khẩu mới
-│   ├── components/student/   Dashboard, Kanban, lịch, trợ lý
+│   │   ├── reset-password/   Đặt mật khẩu mới
+│   │   └── styles/           CSS từng màn hình, phần dùng chung ở globals.css
+│   ├── components/student/   Tuần, tháng, bài tập, môn học, thêm nhanh, trợ lý
 │   ├── lib/                  Nghiệp vụ, kiểm tra dữ liệu, Supabase, Gemini
 │   └── proxy.ts              Làm mới phiên ở mỗi request
 ├── supabase/
@@ -162,8 +163,8 @@ Dùng đúng `127.0.0.1`, không đổi qua `localhost`, và mở link xác nh�
 | `GET /dashboard`, `/subjects`, `/tasks`, `/calendar` | Bốn màn hình sau đăng nhập | |
 | [`GET /calendar.ics`](src/app/calendar.ics/route.ts) | Tải buổi học và deadline chưa xong | cookie phiên |
 | [`GET /auth/callback`](src/app/auth/callback/route.ts) | Xác nhận email, đặt lại mật khẩu | `code`, `next` |
-| [`mutateStudentData`](<src/app/(student)/actions.ts>) | Thêm, sửa, xóa môn, bài tập, buổi học | `entity`, `intent`, `id`, `repeat_until` |
-| [`logFocusSession`](<src/app/(student)/actions.ts>) | Ghi một phiên Pomodoro | `subject_id`, `started_at`, `minutes` |
+| [`mutateStudentData`](<src/app/(student)/actions.ts>) | Thêm, sửa, xóa môn, bài tập, buổi học | `entity`, `intent`, `id`, `repeat_until`, `scope` |
+| [`logFocusSession`](<src/app/(student)/actions.ts>) | Ghi một phiên học 25 hoặc 50 phút | `id`, `subject_id`, `started_at`, `minutes` |
 | [`sendAssistantMessage`](<src/app/(student)/assistant-actions.ts>) | Hỏi lịch hoặc thêm lịch bằng câu chữ | `requestId`, `messages` |
 | [`readTimetableImage`, `saveTimetable`](<src/app/(student)/assistant-actions.ts>) | Đọc ảnh thời khóa biểu, lưu sau khi người dùng duyệt | `mimeType`, `data`; `from`, `to`, `rows` |
 | `npm run dev`, `npm run build`, `npm start` | Chạy bản phát triển, build, chạy bản build | |
@@ -230,10 +231,11 @@ CI chạy bốn lệnh này cho mỗi pull request và mỗi lần push lên `ma
 Giới hạn đã biết:
 
 - Gemini có thể hiểu sai ngày giờ. Hãy xem lại bản ghi vừa tạo.
-- Đồng hồ Pomodoro chạy trong trang Tổng quan; rời trang khi đang chạy sẽ mất phiên đó.
+- Phiên học đang chạy được giữ trong trình duyệt, qua mọi trang và khi tải lại, nhưng không chuyển sang máy khác. Phiên bắt đầu quá 24 giờ thì không lưu được.
+- Ô thêm nhanh đọc ngày giờ bằng quy tắc có sẵn, không qua AI, nên chỉ hiểu các cách ghi thông dụng như “thứ 4 23h” hay “30/12 8h–10h”. Cách ghi mơ hồ (“3 ngày nữa”, “tối mai” mà không có giờ) thì app hỏi lại chứ không đoán.
 - `/calendar.ics` là file tải một lần, chưa phải lịch đăng ký tự cập nhật.
 - Chưa có Content-Security-Policy; [`next.config.ts`](next.config.ts) mới có các header bảo mật cơ bản.
 
-Chưa làm: ghi chú, nhắc deadline qua email hoặc Zalo, xóa cả chuỗi lịch lặp, quản lý nhóm.
+Chưa làm: ghi chú, nhắc deadline qua email hoặc Zalo, quản lý nhóm.
 
 Giấy phép: [MIT](LICENSE).

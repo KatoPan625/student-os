@@ -31,3 +31,25 @@ test('delete needs a valid ID and unsupported entities fail', () => {
   assert.throws(() => parseStudentForm(form({entity:'users',intent:'delete',id:subject})));
   assert.deepEqual(parseStudentForm(form({entity:'subject',intent:'delete',id:subject})), {entity:'subject',intent:'delete',id:subject});
 });
+
+test('only a class session delete accepts one explicit series scope', () => {
+  const command = {entity:'class_session', intent:'delete', id:subject};
+  assert.deepEqual(parseStudentForm(form(command)), command);
+  for (const scope of ['following', 'series']) {
+    assert.deepEqual(parseStudentForm(form({...command, scope})), {...command, scope});
+    for (const entity of ['task', 'subject']) {
+      assert.throws(() => parseStudentForm(form({...command, entity, scope})));
+    }
+  }
+  for (const scope of ['', 'all', 'single', 'series ']) {
+    assert.throws(() => parseStudentForm(form({...command, scope})));
+  }
+  const duplicate = form({...command, scope:'series'});
+  duplicate.append('scope', 'following');
+  assert.throws(() => parseStudentForm(duplicate));
+  const same = form({...command, scope:'series'});
+  same.append('scope', 'series');
+  assert.throws(() => parseStudentForm(same));
+  assert.throws(() => parseStudentForm(form({...command, intent:'save', scope:'series',
+    subject_id:subject, starts_at:'2026-10-22T10:00', ends_at:'2026-10-22T11:00'})));
+});

@@ -1,0 +1,18 @@
+.subjects { width: 100%; border-collapse: collapse; text-align: left; }
+.subjects thead th { padding: 0 18px 8px; border-bottom: 1px solid var(--ink); color: var(--muted); font-weight: 500; }
+.subjects tbody th { width: 32%; padding: 15px 18px; background: var(--c); color: var(--on-c); font-size: 1.375rem; font-weight: 600; line-height: 1.15; overflow-wrap: anywhere; }
+.subjects tbody th span { display: block; margin-top: 2px; font-size: 0.9375rem; font-weight: 500; }
+.subjects td { padding: 15px 18px; border-bottom: 1px solid var(--line); color: var(--muted); }
+.subjects td b { color: var(--ink); font-weight: 600; }
+.subjects .row-actions { color: var(--ink); }
+.subjects td.row-actions { display: table-cell; text-align: right; white-space: nowrap; }
+.subjects td.row-actions .link + .link { margin-left: 16px; }
+
+@media (width <= 768px) {
+  .subjects, .subjects tbody, .subjects tr, .subjects tbody th { display: block; width: auto; }
+  .subjects thead { position: absolute; width: 1px; clip-path: inset(50%); height: 1px; overflow: hidden; }
+  .subjects tr { margin-bottom: 22px; }
+  .subjects td { display: block; position: relative; padding: 9px 0 9px 9.5em; }
+  .subjects td::before { content: attr(data-label); position: absolute; left: 0; }
+  .subjects td.row-actions { display: flex; padding: 0; border: 0; }
+}

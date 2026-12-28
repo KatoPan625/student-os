@@ -1,6 +1,8 @@
 import {createRoot} from 'react-dom/client';
 import {StudentScreen} from '../../src/components/student/student-screen';
-import {AssistantPanel} from '../../src/components/student/assistant-panel';
+import {FocusProvider} from '../../src/components/student/focus-provider';
+import {StudentShell} from '../../src/components/student/student-shell';
+import {demoData} from './demo-data';
 import type {StudentData,StudentView} from '../../src/lib/types';
 
 const created_at='2026-10-22T03:00:00Z';
@@ -15,4 +17,6 @@ const data:StudentData={
 };
 const view=location.pathname.slice(1)||'dashboard';
 if(!['dashboard','subjects','tasks','calendar'].includes(view))throw new Error('Unknown fixture view');
-createRoot(document.getElementById('root')!).render(<><StudentScreen view={view as StudentView} data={data}/><AssistantPanel/></>);
+const now=Date.now();
+const shown=new URLSearchParams(location.search).has('demo')?demoData(now):data;
+createRoot(document.getElementById('root')!).render(<FocusProvider userId={user_id}><StudentShell><StudentScreen view={view as StudentView} data={shown} now={now}/></StudentShell></FocusProvider>);

@@ -1,6 +1,6 @@
 import type {StudentData} from './types.ts';
 
-const escape=(value:string)=>value.replace(/[\;,]/g,match=>`\\${match}`).replace(/\r?\n/g,'\\n');
+const escape=(value:string)=>value.replace(/[\\;,]/g,match=>`\\${match}`).replace(/\r\n?|\n/g,'\\n');
 const stamp=(iso:string)=>new Date(iso).toISOString().replace(/[-:]/g,'').replace(/\.\d{3}/,'');
 // RFC 5545 §3.1: lines longer than 75 octets are folded with CRLF + space, never splitting a UTF-8 character.
 function fold(line:string):string {

@@ -23,16 +23,10 @@ test('dashboard excludes Done from overdue and handles exact boundaries and empt
   const data:StudentData={subjects:[{id:'s',user_id:'u',name:'Toán',code:null,color:'#123456',created_at:now.toISOString()},{id:'empty',user_id:'u',name:'Lý',code:null,color:'#123456',created_at:now.toISOString()}], tasks:[task('old','2026-10-21T03:00:00Z','todo'),task('done','2026-10-21T03:00:00Z','done'),task('now',now.toISOString(),'doing'),task('edge','2026-10-29T03:00:00Z','todo')],classSessions:[],focusSessions:[]};
   const result=getDashboard(data,now);
   assert.deepEqual(result.overdueTasks.map(t=>t.id),['old']);
-  assert.deepEqual(result.upcomingTasks.map(t=>t.id),['now']);
   assert.equal(result.progress[0].done,1);
   assert.equal(result.progress[0].total,4);
-  assert.equal(result.progress[1].percent,null);
+  assert.equal(result.progress[1].total,0);
 });
-test('a class crossing midnight appears on both calendar days it overlaps', () => {
-  const data:StudentData={subjects:[],tasks:[],classSessions:[{id:'overnight',user_id:'u',subject_id:'s',starts_at:'2026-10-21T16:00:00Z',ends_at:'2026-10-21T18:00:00Z',location:null,created_at:'2026-10-21T00:00:00Z'}],focusSessions:[]};
-  assert.equal(getDashboard(data,new Date('2026-10-22T03:00:00Z')).todayClasses.length,1);
-});
-
 test('next tasks put overdue first, then deadline shifted by priority; focus minutes count from Monday VN', () => {
   const now=new Date('2026-11-18T03:00:00Z'); // Wednesday 10:00 VN
   const task=(id:string,due_at:string,priority:Task['priority'],status:Task['status']='todo'):Task=>({id,user_id:'u',subject_id:'s',title:id,description:null,due_at,status,priority,created_at:''});
