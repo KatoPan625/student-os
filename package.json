@@ -14,6 +14,7 @@
     "typecheck": "tsc --noEmit",
     "test": "node --test tests/*.test.ts",
     "test:rls": "node --env-file-if-exists=.env.local scripts/check-rls.ts",
+    "reminders:keys": "node scripts/reminder-keys.ts",
     "test:ui:serve": "node scripts/ui-check.mjs"
   },
   "dependencies": {
@@ -21,12 +22,14 @@
     "@supabase/supabase-js": "2.118.0",
     "next": "16.4.6",
     "react": "19.3.1",
-    "react-dom": "19.3.1"
+    "react-dom": "19.3.1",
+    "web-push": "4.0.0"
   },
   "devDependencies": {
     "@types/node": "26.6.5",
     "@types/react": "19.3.0",
     "@types/react-dom": "19.3.0",
+    "@types/web-push": "3.6.4",
     "eslint": "9.39.5",
     "eslint-config-next": "16.4.6",
     "typescript": "6.0.3"

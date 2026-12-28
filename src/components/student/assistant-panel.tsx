@@ -1,5 +1,5 @@
 'use client';
-import {useEffect,useRef,useState} from 'react';
+import {useEffect,useImperativeHandle,useRef,useState,type Ref} from 'react';
 import {useRouter} from 'next/navigation';
 import Link from 'next/link';
 import {sendAssistantMessage} from '@/app/(student)/assistant-actions';
@@ -8,8 +8,9 @@ import {LoadingIndicator} from './loading-indicator';
 
 type Message=AssistantMessage&{created?:AssistantState['created']};
 type Request={requestId:string;messages:AssistantMessage[]};
+export type AssistantHandle={ask:(text:string)=>void};
 
-export function AssistantPanel() {
+export function AssistantPanel({ref}:{ref?:Ref<AssistantHandle>}) {
   const [open,setOpen]=useState(false);
   const [messages,setMessages]=useState<Message[]>([]);
   const [draft,setDraft]=useState('');
@@ -19,9 +20,11 @@ export function AssistantPanel() {
   const busy=useRef(false);
   const launcher=useRef<HTMLButtonElement>(null);
   const input=useRef<HTMLTextAreaElement>(null);
+  const panel=useRef<HTMLElement>(null);
   const log=useRef<HTMLDivElement>(null);
   const router=useRouter();
-  useEffect(()=>{if(open)input.current?.focus({preventScroll:true});},[open]);
+  // The input is disabled while a request runs, so focus goes to the panel then.
+  useEffect(()=>{if(open)(busy.current?panel:input).current?.focus({preventScroll:true});},[open]);
   useEffect(()=>{log.current?.scrollTo({top:log.current.scrollHeight});},[messages,pending,error,open]);
   const close=()=>{setOpen(false);launcher.current?.focus();};
 
@@ -33,24 +36,31 @@ export function AssistantPanel() {
       const result=await sendAssistantMessage(request);
       if(!result.ok){setError(result.message);return;}
       setMessages(previous=>[...previous,{role:'assistant',text:result.message,created:result.created}].slice(-8) as Message[]);
-      if(!retry||draft.trim()===request.messages.at(-1)?.text)setDraft('');
+      setDraft(current=>current.trim()===request.messages.at(-1)?.text?'':current);
       setLastRequest(null);
       if(result.created)router.refresh();
     } catch {setError('Kết nối bị gián đoạn. Dùng Thử lại với cùng yêu cầu để kiểm tra lần lưu trước.');}
     finally {busy.current=false;setPending(false);}
   }
+  // The same text after an error keeps its request id, so what was already saved is not added twice.
+  const compose=(text:string)=>error&&text===lastRequest?.messages.at(-1)?.text?send(lastRequest,true):send({requestId:crypto.randomUUID(),messages:[...messages.slice(-6).map(({role,text})=>({role,text})),{role:'user',text}]});
+  useImperativeHandle(ref,()=>({ask(text) {
+    setOpen(true);
+    panel.current?.focus({preventScroll:true});
+    if(busy.current)setDraft(current=>!current.trim()||current.trim()===lastRequest?.messages.at(-1)?.text?text:`${current}\n${text}`);
+    else void compose(text);
+  }}));
   function submit() {
     const text=draft.trim();
     if(!text||busy.current)return;
-    if(error&&lastRequest&&text===lastRequest.messages.at(-1)?.text){void send(lastRequest,true);return;}
-    void send({requestId:crypto.randomUUID(),messages:[...messages.slice(-6).map(({role,text})=>({role,text})),{role:'user',text}]});
+    void compose(text);
   }
 
   return <>
     <button ref={launcher} className="top-link" type="button" aria-expanded={open} aria-controls="student-assistant" onClick={()=>open?close():setOpen(true)}>
       Hỏi trợ lý
     </button>
-    {open&&<section id="student-assistant" className="assistant-panel" role="dialog" aria-labelledby="assistant-title" onKeyDown={event=>{if(event.key==='Escape'){event.preventDefault();event.stopPropagation();close();}}}>
+    {open&&<section ref={panel} tabIndex={-1} id="student-assistant" className="assistant-panel" role="dialog" aria-labelledby="assistant-title" onKeyDown={event=>{if(event.key==='Escape'){event.preventDefault();event.stopPropagation();close();}}}>
       <header className="assistant-header"><h2 id="assistant-title">Trợ lý học tập</h2><button type="button" className="link" onClick={close}>Đóng</button></header>
       <p className="assistant-privacy">Tin nhắn, tên/mã môn và lịch 14 ngày tới được gửi tới Gemini. Hỏi “Tuần này có gì?” hoặc thêm một lịch/deadline mỗi lượt.</p>
       <div ref={log} className="assistant-messages" role="log" aria-label="Hội thoại với trợ lý" aria-live="polite" aria-busy={pending}>

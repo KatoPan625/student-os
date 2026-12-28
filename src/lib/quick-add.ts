@@ -52,6 +52,23 @@ const vague = pattern('(?:dau|giua|cuoi) (?:tuan|thang|nam)|tuan (?:tiep|ke)|(?:
 // Suspicious only while no date was found: tháng 3, mùng 5, 31-12, 05-01, 2026-12-31, 3/2027, an unaccented “mot”.
 const undated = pattern(String.raw`mot|thang ${count}|m[uo]ng \d+|t?\d{1,2}[-/]\d{4}|(?:0[1-9]|1[3-9]|2\d|3[01])[-.](?:0?[1-9]|1[0-2])|\d{1,2}[-.]0[1-9]|\d{4}[-./]\d{1,2}[-./]\d{1,2}`);
 
+// A weekly class: this field adds a single one, the assistant adds the whole series. Read from the text as typed, where
+// “mỗi” is not “mới” and “hằng” is not “hàng”; without accents only the wordings that rarely mean something else count.
+const anyDay = '(?:th[uứ] ?(?:[2-7]|hai|ba|t[uư]|n[aă]m|s[aá]u|b[aảẩ]y)|t[2-7]|ch[uủ] nh[aậ]t|cn)';
+const anyPart = '(?:sáng|sang|trưa|trua|chiều|chieu|tối|toi|đêm|dem)';
+const oneDate = String.raw`(?:mai|kia|(?:h[oô]m )?nay|qua|m[oố]t|${anyDay}|\d{1,2}[/.-]\d{1,2}(?!\d| ?[hg:]))`;
+const oneWeek = '(?:n[aà]y|sau|t[oớ]i|tr[uư][oớ]c)';
+const repeats = [
+  `(?:m[oỗổọ]i|c[aá]c|những|cứ) (?:(?:bu[oổ]i|ng[aà]y) )?(?:${anyPart} )?${anyDay}`, // mỗi thứ 2, các buổi tối thứ 4
+  `(?:m[ỗổọ]i|các buổi|những buổi) (?:buổi )?(?:sáng|trưa|chiều|tối|đêm)|m[ỗổọ]i (?:ngày|tuần)|c[aá]c ng[aà]y trong tu[aầ]n|moi (?:ngay(?! ${oneDate})|tuan(?! ${oneWeek})|(?:buoi )?(?:sang|trua|chieu|toi|dem)(?= (?:tu )?[0-9]))`,
+  `hằng (?:ngày|tuần|sáng|trưa|chiều|tối|đêm)|(?<!(?:giao|nh[aậ]n|b[aá]n|c[uử]a|mua|[dđ][aặ]t|[dđ][oơ]n|kh[aá]ch|x[eế]p|d[oọ]n|ki[eể]m|l[aấ]y|g[uử]i|tr[aả]|ch[oở]|ng[aâ]n|nh[aà]|gian|m[aặ]t) )h[aà]ng (?:(?:ng[aà]y|sáng|trưa|chiều|tối|đêm)(?! ${oneDate})|tu[aầ]n(?! ${oneWeek}))`,
+  `(?:${anyDay}|${anyPart}|tu[aầ]n|ng[aà]y) n[aà]o c[uũ]ng`, // thứ 2 nào cũng
+  String.raw`(?:đến|den|tới|toi) (?:th[aá]ng \d+|(?:h[eế]t|cu[oố]i) (?:th[aá]ng|n[aă]m|hk\d?|(?:(?:h[oọ]c )?k[yỳiì]|kh[oó]a)(?! (?:h[oọ]c )?thi)))`, // đến hết học kỳ
+  `su[oố]t (?:(?:h[oọ]c )?k[yỳiì]|n[aă]m|kh[oó]a|th[aá]ng)|c[aả] (?:h[oọ]c )?k[yỳiì]|l[aặ]p l[aạ]i`,
+  String.raw`tu[aầ]n \d+ ?(?:[-–]|đến|den|tới|toi) ?(?:tu[aầ]n )?\d+(?!\d| ?(?:[hg](?!\p{L})|gi[oờ]|:))`, // tuần 1-15
+  `2 ?[-,/ ] ?4 ?[-,/ ] ?6|3 ?[-,/ ] ?5 ?[-,/ ] ?7`, // 2-4-6
+].map(pattern);
+
 const pad = (n: number) => String(n).padStart(2, '0');
 /** Lower case without changing the length, which “İ” would. */
 const lower = (text: string) => text.replace(/\p{L}/gu, letter => letter.toLowerCase().length === letter.length ? letter.toLowerCase() : letter);
@@ -127,7 +144,7 @@ function readable(title: string, subject: ReturnType<typeof matchSubject>) {
 
 export function parseQuickAdd(text: string, subjects: readonly Course[], now: Date): QuickDraft {
   const draft: QuickDraft = { kind: 'task', title: 'Bài tập', subjectId: null };
-  const ask = () => ({ ...draft, problem: 'Chưa rõ ngày hoặc giờ. Hãy ghi cụ thể, ví dụ “8h tối thứ 6”.' });
+  const ask = () => ({ ...draft, problem: draft.problem ?? 'Chưa rõ ngày hoặc giờ. Hãy ghi cụ thể, ví dụ “8h tối thứ 6”.' });
   try {
     let title = text.normalize('NFC').trim().replace(/\s+/g, ' ');
     const subject = matchSubject(title, subjects);
@@ -148,6 +165,10 @@ export function parseQuickAdd(text: string, subjects: readonly Course[], now: Da
     const [, before, fromHour, fromMinutes, after, toHour, toMinutes, last] = hours ?? [];
     if (toHour) draft.kind = 'class_session';
     draft.title = title.replace(/\(\s*\)/g, '').replace(/^[\s,;:.–-]+|[\s,;:.–-]+$/g, '').replace(/\s+/g, ' ') || (toHour ? 'Buổi học' : 'Bài tập');
+
+    const typed = lower(text.normalize('NFC').replace(/\s+/g, ' '));
+    // Only a question: the date and time are still read, because the wording can also belong to a single class.
+    if (toHour && repeats.some(wording => wording.test(typed))) draft.problem = 'Có vẻ là lịch lặp lại. Ô này chỉ thêm một buổi, trợ lý thêm được cả loạt.';
 
     const dayPart = numeric?.groups?.part ?? named?.groups?.part;
     const own = before ?? after ?? (last && dayPart);

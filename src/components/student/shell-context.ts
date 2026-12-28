@@ -11,10 +11,12 @@ type Shell = {
   quickSlot: HTMLElement | null;
   focusOpen: boolean;
   setFocusOpen: (open: boolean) => void;
+  /** Opens the assistant and sends it this text. */
+  askAssistant: (text: string) => void;
 };
 
 /** Connects the top bar, which survives navigation, with the dialogs that need the page's data. */
 export const ShellContext = createContext<Shell>({
-  quickText: '', setQuickText() {}, quickOpen: false, setQuickOpen() {}, quickSlot: null, focusOpen: false, setFocusOpen() {},
+  quickText: '', setQuickText() {}, quickOpen: false, setQuickOpen() {}, quickSlot: null, focusOpen: false, setFocusOpen() {}, askAssistant() {},
 });
 export const useShell = () => use(ShellContext);

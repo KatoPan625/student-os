@@ -36,7 +36,8 @@ export async function authenticate(_previous: ActionState, form: FormData): Prom
 }
 export async function signOut() {
   const supabase = await createClient();
-  const {error} = await supabase.auth.signOut();
+  // Only this browser: signing out of a shared computer must not sign out the phone and end its reminders.
+  const {error} = await supabase.auth.signOut({scope:'local'});
   if (error) redirect('/dashboard?error=signout');
   revalidatePath('/', 'layout');
   redirect('/login');

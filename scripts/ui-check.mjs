@@ -16,6 +16,7 @@ const compiler=webpackPackage.webpack({
   output:{path:output,filename:'bundle.js'},
   resolve:{extensions:['.tsx','.ts','.js'],alias:{
     '@/app/(student)/actions$':path.join(root,'tests/ui/actions.ts'),
+    '@/app/(student)/reminder-actions$':path.join(root,'tests/ui/actions.ts'),
     '@/app/login/actions$':path.join(root,'tests/ui/actions.ts'),
     '@/app/(student)/assistant-actions$':path.join(root,'tests/ui/actions.ts'),
     'next/navigation$':path.join(root,'tests/ui/navigation.ts'),
